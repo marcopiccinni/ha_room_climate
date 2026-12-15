@@ -1,0 +1,221 @@
+{
+  "title": "Room Climate",
+  "config": {
+    "step": {
+      "user": {
+        "title": "Aggiungi una stanza",
+        "description": "Media di tutti i sensori ambientali di una stanza, escludendo quelli che si discostano dagli altri.",
+        "data": {
+          "name": "Nome stanza",
+          "area": "Area",
+          "include_entities": "Sensori aggiuntivi",
+          "exclude_entities": "Sensori esclusi",
+          "include_climate": "Usa termostati e climatizzatori"
+        },
+        "data_description": {
+          "name": "Lascia vuoto per usare il nome dell'area.",
+          "area": "Tutti i sensori di temperatura, umidità, CO2, PM, VOC, pressione e luminosità assegnati a questa area (direttamente o tramite il dispositivo) vengono usati in automatico, anche quelli aggiunti in seguito.",
+          "include_entities": "Sensori (o entità clima) fuori dall'area da usare comunque.",
+          "exclude_entities": "Sensori dell'area da non usare mai.",
+          "include_climate": "Usa anche temperatura e umidità attuali riportate dalle entità clima dell'area (termostati, valvole termostatiche, condizionatori). Le valvole misurano vicino al termosifone e risultano spesso anomale."
+        }
+      }
+    },
+    "error": {
+      "no_sources": "Scegli un'area o almeno un sensore.",
+      "name_required": "Inserisci il nome della stanza."
+    },
+    "abort": {
+      "already_configured": "Questa area è già configurata."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Opzioni stanza",
+        "menu_options": {
+          "sources": "Sorgenti",
+          "outliers": "Rilevamento anomalie",
+          "thresholds": "Scostamento minimo per misura",
+          "calibration": "Calibrazione e peso per sensore",
+          "derived": "Valori derivati e area"
+        }
+      },
+      "sources": {
+        "title": "Sorgenti",
+        "data": {
+          "area": "Area",
+          "include_entities": "Sensori aggiuntivi",
+          "exclude_entities": "Sensori esclusi",
+          "include_climate": "Usa termostati e climatizzatori"
+        },
+        "data_description": {
+          "area": "Tutti i sensori di temperatura, umidità, CO2, PM, VOC, pressione e luminosità assegnati a questa area (direttamente o tramite il dispositivo) vengono usati in automatico, anche quelli aggiunti in seguito.",
+          "include_entities": "Sensori (o entità clima) fuori dall'area da usare comunque.",
+          "exclude_entities": "Sensori dell'area da non usare mai.",
+          "include_climate": "Usa anche temperatura e umidità attuali riportate dalle entità clima dell'area (termostati, valvole termostatiche, condizionatori). Le valvole misurano vicino al termosifone e risultano spesso anomale."
+        }
+      },
+      "outliers": {
+        "title": "Rilevamento anomalie",
+        "description": "Una sorgente viene esclusa quando la sua distanza dalla mediana della stanza supera sia k × MAD sia lo scostamento minimo della misura, per più del tempo di persistenza.",
+        "data": {
+          "outlier_k": "Sensibilità (k)",
+          "min_sensors": "Sensori minimi per escludere",
+          "persistence_minutes": "Persistenza prima di escludere",
+          "repair_after_minutes": "Crea una riparazione dopo",
+          "stale_minutes": "Ignora sorgenti silenziose da più di"
+        },
+        "data_description": {
+          "outlier_k": "Moltiplicatore della deviazione assoluta mediana. Più alto = meno esclusioni. 3,5 è un valore tipico.",
+          "min_sensors": "Con meno sensori nessuno viene escluso (con due non si può sapere quale sbaglia).",
+          "persistence_minutes": "Una sorgente deve restare fuori soglia per questo tempo prima di essere esclusa. Evita esclusioni nei transitori (accensione riscaldamento, doccia).",
+          "repair_after_minutes": "Viene aperta una riparazione quando l'esclusione dura così a lungo. Il sensore binario e l'evento sono immediati.",
+          "stale_minutes": "Basato sull'ultimo invio del sensore, non sull'ultimo cambio di valore. 0 disattiva il controllo."
+        }
+      },
+      "thresholds": {
+        "title": "Scostamento minimo per misura",
+        "description": "Sotto questi scostamenti dalla mediana una sorgente non è mai considerata anomala, per quanto vicini siano gli altri sensori.",
+        "data": {
+          "temperature": "Temperatura",
+          "humidity": "Umidità",
+          "co2": "CO2",
+          "pm25": "PM2.5",
+          "pm10": "PM10",
+          "voc": "VOC",
+          "voc_parts": "VOC (ppb)",
+          "pressure": "Pressione",
+          "illuminance": "Luminosità",
+          "dew_point": "Punto di rugiada",
+          "apparent_temperature": "Temperatura percepita",
+          "absolute_humidity": "Umidità assoluta"
+        }
+      },
+      "calibration": {
+        "title": "Calibrazione e peso per sensore",
+        "description": "Scegli il sensore da calibrare.",
+        "data": {
+          "entity_id": "Sensore"
+        }
+      },
+      "calibration_entity": {
+        "title": "Calibrazione e peso per sensore",
+        "description": "Calibrazione di {entity_id}.",
+        "data": {
+          "offset": "Correzione",
+          "weight": "Peso"
+        },
+        "data_description": {
+          "offset": "Sommata al valore (nell'unità della misura: °C, %, ppm, hPa...).",
+          "weight": "Peso nella media. 0 = usato solo per rilevare anomalie."
+        }
+      },
+      "derived": {
+        "title": "Valori derivati e area",
+        "description": "Punto di rugiada, umidità assoluta e temperatura percepita sono calcolati da temperatura e umidità medie. Vengono raggruppati anche i sensori che li misurano già.",
+        "data": {
+          "derived_policy": "Valori calcolati e misurati",
+          "computed_weight": "Peso del valore calcolato",
+          "set_area_sensors": "Imposta come sensori di temperatura e umidità dell'area"
+        },
+        "data_description": {
+          "derived_policy": "Come combinare il valore calcolato con i sensori che misurano la stessa grandezza.",
+          "computed_weight": "Peso del valore calcolato nella modalità combinata.",
+          "set_area_sensors": "Le medie vengono mostrate nella card dell'area e usate dagli assistenti vocali."
+        }
+      }
+    },
+    "error": {
+      "no_sources": "Scegli un'area o almeno un sensore."
+    },
+    "abort": {
+      "no_sources_found": "Nessuna sorgente trovata per questa stanza."
+    }
+  },
+  "selector": {
+    "derived_policy": {
+      "options": {
+        "combined": "Combinato: il valore calcolato è una sorgente in più, anomalie escluse",
+        "computed": "Solo calcolato: i valori misurati servono solo per il confronto",
+        "measured": "Preferisci misurato: il calcolato si usa solo se mancano sensori"
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "temperature": {
+        "name": "Temperatura media"
+      },
+      "humidity": {
+        "name": "Umidità media"
+      },
+      "co2": {
+        "name": "CO2 media"
+      },
+      "pm25": {
+        "name": "PM2.5 medio"
+      },
+      "pm10": {
+        "name": "PM10 medio"
+      },
+      "voc": {
+        "name": "VOC medio"
+      },
+      "voc_parts": {
+        "name": "VOC medio (ppb)"
+      },
+      "pressure": {
+        "name": "Pressione media"
+      },
+      "illuminance": {
+        "name": "Luminosità media"
+      },
+      "dew_point": {
+        "name": "Punto di rugiada"
+      },
+      "apparent_temperature": {
+        "name": "Temperatura percepita"
+      },
+      "absolute_humidity": {
+        "name": "Umidità assoluta"
+      },
+      "mold_risk": {
+        "name": "Rischio muffa",
+        "state": {
+          "low": "Basso",
+          "medium": "Medio",
+          "high": "Alto"
+        }
+      },
+      "active_sources": {
+        "name": "Sorgenti attive",
+        "state_attributes": {
+          "total": {
+            "name": "Sorgenti totali"
+          }
+        }
+      }
+    },
+    "binary_sensor": {
+      "anomaly": {
+        "name": "Sensore anomalo"
+      }
+    }
+  },
+  "issues": {
+    "outlier": {
+      "title": "{room}: {name} escluso dalla media",
+      "description": "Il valore di {measurement} di **{name}** (`{entity_id}`) è {value} {unit}, {deviation} {unit} rispetto alla mediana della stanza ({median} {unit}). È stato escluso dalla media.\n\nControlla la posizione (sole, termosifone, finestra), la batteria o la calibrazione. Puoi impostare una correzione nelle opzioni della stanza o escluderlo definitivamente. La segnalazione sparisce da sola quando il valore rientra."
+    },
+    "disagreement": {
+      "title": "{room}: i sensori di {measurement} non concordano",
+      "description": "I sensori di {measurement} di {room} differiscono di {spread} {unit} e non è possibile capire quale sbagli. Aggiungi un terzo sensore o controlla quelli esistenti."
+    }
+  },
+  "device": {
+    "room": {
+      "name": "Clima"
+    }
+  }
+}

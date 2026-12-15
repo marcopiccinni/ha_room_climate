@@ -1,0 +1,12 @@
+{
+  "domain": "ha_room_climate",
+  "name": "Room Climate",
+  "codeowners": ["@marcopiccinni"],
+  "config_flow": true,
+  "documentation": "https://github.com/marcopiccinni/ha_room_climate",
+  "integration_type": "helper",
+  "iot_class": "calculated",
+  "issue_tracker": "https://github.com/marcopiccinni/ha_room_climate/issues",
+  "requirements": [],
+  "version": "0.1.0"
+}

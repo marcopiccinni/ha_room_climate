@@ -1,0 +1,179 @@
+# Room Climate per Home Assistant
+
+Integrazione custom (HACS) che, **per ogni stanza**, raggruppa tutti i sensori
+ambientali (temperatura, umidità, CO2, PM2.5, PM10, VOC, pressione,
+luminosità), ne espone la **media** e calcola i **valori derivati** (punto di
+rugiada, umidità assoluta, temperatura percepita, rischio muffa).
+
+Con tre o più sensori della stessa misura riconosce **live** quelli che si
+discostano dagli altri, li **esclude dalla media** e lo segnala con un sensore
+binario, un evento e una segnalazione in *Impostazioni → Riparazioni*.
+
+- Dominio: `ha_room_climate`
+- Piattaforme: `sensor`, `binary_sensor`
+- Tipo: helper, configurabile solo da interfaccia
+- Una voce di configurazione **per stanza**
+
+## Perché non il gruppo o `min_max`?
+
+Gli helper nativi *Gruppo* e *Min/Max* fanno già media e mediana di una lista
+fissa di entità. Room Climate in più:
+
+- **trova da solo i sensori dell'Area**, compresi quelli aggiunti in seguito,
+  per tutte le misure ambientali;
+- **esclude i sensori anomali** con un metodo robusto, solo se l'anomalia
+  persiste, e li reinserisce quando rientrano;
+- **segnala** il problema (sensore binario, evento, Riparazioni);
+- calcola i **valori derivati** e li confronta con quelli misurati dai
+  dispositivi;
+- gestisce **calibrazione e peso** per sensore;
+- può impostare le medie come **sensori di temperatura e umidità dell'Area**,
+  così le mostrano le card di area e gli assistenti vocali.
+
+## Installazione
+
+1. HACS → *Integrazioni* → menu ⋮ → *Repository personalizzati* →
+   `https://github.com/marcopiccinni/ha_room_climate`, categoria *Integrazione*.
+2. Installa **Room Climate** e riavvia Home Assistant.
+3. *Impostazioni → Dispositivi e servizi → Helper → Crea helper → Room Climate*.
+
+Richiede Home Assistant 2026.10 o successivo.
+
+## Configurazione
+
+Alla creazione scegli:
+
+| Campo | Descrizione |
+| --- | --- |
+| Nome stanza | Facoltativo: se vuoto usa il nome dell'area |
+| Area | Tutti i sensori ambientali dell'area (dell'entità o del suo dispositivo) |
+| Sensori aggiuntivi | Entità fuori dall'area da usare comunque |
+| Sensori esclusi | Entità dell'area da non usare mai |
+| Usa termostati e climatizzatori | Usa anche `current_temperature` / `current_humidity` delle entità `climate` |
+
+Vengono ignorati in automatico: sensori **diagnostici** (es. temperatura interna
+di una presa), sensori disabilitati o nascosti, sensori che sono già aggregati
+(`group`, `min_max`, `statistics`, `template`, `filter`, `mold_indicator`, …) e
+lo **stesso dispositivo esposto due volte** (es. tramite due bridge). Un sensore
+aggiunto a mano viene sempre usato.
+
+Dalle **opzioni** (menu *Configura*):
+
+- **Sorgenti** – area, sensori aggiunti/esclusi, entità clima.
+- **Rilevamento anomalie** – sensibilità `k`, sensori minimi, persistenza,
+  dopo quanto aprire una riparazione, dopo quanto ignorare un sensore muto.
+- **Scostamento minimo per misura** – sotto questa distanza dalla mediana un
+  sensore non è mai anomalo (default: 1,5 °C, 8 %, 250 ppm CO2, 10 µg/m³ PM2.5,
+  3 hPa, …).
+- **Calibrazione e peso per sensore** – correzione da sommare e peso nella
+  media (0 = usato solo per rilevare anomalie).
+- **Valori derivati e area** – modalità di combinazione dei derivati, peso del
+  valore calcolato, imposta le medie come sensori dell'area.
+
+## Cosa crea
+
+Per ogni stanza un dispositivo assegnato all'area. Se la stanza ha lo stesso nome
+dell'area il dispositivo si chiama *Clima*, quindi gli id sono del tipo
+`sensor.soggiorno_clima_temperatura_media`; altrimenti al posto di `clima` c'è
+il nome della stanza.
+
+| Entità | Descrizione |
+| --- | --- |
+| `sensor.<area>_clima_temperatura_media` | Media della temperatura |
+| `sensor.<area>_clima_umidita_media` | Media dell'umidità |
+| `sensor.<area>_clima_co2_media`, `…_pm2_5_medio`, `…_pm10_medio`, `…_voc_medio`, `…_pressione_media`, `…_luminosita_media` | Create solo se nella stanza c'è almeno un sensore di quel tipo |
+| `sensor.<area>_clima_punto_di_rugiada` | Calcolato e/o misurato |
+| `sensor.<area>_clima_umidita_assoluta` | g/m³ |
+| `sensor.<area>_clima_temperatura_percepita` | Formula di Steadman senza vento (interni) |
+| `sensor.<area>_clima_rischio_muffa` | Basso / Medio / Alto (UR ≥ 60 % medio, ≥ 70 % alto) |
+| `binary_sensor.<area>_clima_sensore_anomalo` | Classe *problema*: acceso se una sorgente è esclusa o i sensori non concordano |
+| `sensor.<area>_clima_sorgenti_attive` | Diagnostico: sorgenti usate |
+
+Attributi dei sensori medi: `sources`, `used`, `excluded` (con valore e
+scostamento), `invalid` (motivo: `unavailable`, `stale`, `unit`, …), `median`,
+`min`, `max`, `spread`, `threshold`, `disagreement`; per i derivati anche
+`computed` e `computed_vs_measured_delta`. Questi attributi **non vengono
+salvati nello storico**, per non appesantire il database.
+
+## Come funziona il rilevamento anomalie
+
+Per ogni misura:
+
+1. Si scartano le sorgenti `unavailable`/`unknown`, non numeriche, con unità
+   sconosciute o **mute** da più del tempo impostato. Conta l'ultimo *invio*
+   (`last_reported`), non l'ultimo cambio di valore: un sensore Zigbee stabile
+   non viene scartato.
+2. Le unità vengono convertite (°F → °C, inHg/Pa → hPa, …) e si applica la
+   calibrazione.
+3. **Con 2 sensori** non si può sapere chi sbaglia: nessuno viene escluso, ma
+   se differiscono di più del doppio dello scostamento minimo per più del tempo
+   di persistenza la stanza viene segnalata come *disaccordo*.
+4. **Con 3 o più** si calcolano mediana e MAD (deviazione assoluta mediana).
+   Una sorgente è candidata se dista dalla mediana più di `k × 1,4826 × MAD`
+   **e** più dello scostamento minimo.
+5. Viene **esclusa** solo se resta candidata per tutta la *persistenza*
+   (default 10 minuti): così accensione del riscaldamento, una doccia o sensori
+   più lenti non causano falsi allarmi. **Rientra** quando torna sotto il 70 %
+   della soglia (isteresi).
+6. La media è pesata con i pesi impostati.
+
+### Valori derivati misurati
+
+Se un dispositivo misura già il punto di rugiada (riconosciuto dal nome o dalla
+`translation_key`, es. *dew point*, *rugiada*), la temperatura percepita o
+l'umidità assoluta, viene raggruppato con le altre sorgenti di quel tipo.
+Modalità:
+
+- **Combinato** (default): il valore calcolato dalle medie è una sorgente in più
+  e passa negli stessi controlli. Un derivato misurato che si discosta troppo
+  dal calcolato viene escluso e segnalato.
+- **Solo calcolato**: lo stato è sempre il valore calcolato; i misurati servono
+  solo per il confronto (e per le segnalazioni).
+- **Preferisci misurato**: si usa la media dei misurati; il calcolato solo se
+  mancano.
+
+## Segnalazioni
+
+- **Sensore binario** `…_sensore_anomalo`: immediato (dopo la persistenza),
+  con attributo `problems`.
+- **Riparazione** in *Impostazioni → Riparazioni* quando l'esclusione dura più
+  del tempo impostato (default 30 minuti); si chiude da sola al rientro.
+- **Evento** `ha_room_climate_outlier` con `room`, `area_id`, `measurement`,
+  `kind` (`detected`, `cleared`, `disagreement`, `agreement`), `entity_id`,
+  `value`, `median`, `deviation`.
+
+Esempio di automazione per una notifica push:
+
+```yaml
+alias: Sensore climatico anomalo
+triggers:
+  - trigger: event
+    event_type: ha_room_climate_outlier
+    event_data:
+      kind: detected
+actions:
+  - action: notify.mobile_app_telefono
+    data:
+      title: "{{ trigger.event.data.room }}"
+      message: >
+        {{ state_attr(trigger.event.data.entity_id, 'friendly_name') }}
+        segna {{ trigger.event.data.value }}, mediana
+        {{ trigger.event.data.median }}: escluso dalla media.
+```
+
+## Sviluppo
+
+```bash
+uv venv --python 3.14 .venv
+uv pip install --python .venv/bin/python -r requirements_test.txt ruff
+.venv/bin/ruff check custom_components tests
+.venv/bin/python -m pytest -q
+```
+
+La logica (`measurements.py`, `aggregator.py`, `derived.py`) non dipende da Home
+Assistant ed è testata a parte; i test in `tests/ha/` usano
+`pytest-homeassistant-custom-component`.
+
+## Licenza
+
+MIT

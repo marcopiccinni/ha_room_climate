@@ -1,0 +1,221 @@
+{
+  "title": "Room Climate",
+  "config": {
+    "step": {
+      "user": {
+        "title": "Add a room",
+        "description": "Average all climate sensors of a room, excluding the ones that drift away from the others.",
+        "data": {
+          "name": "Room name",
+          "area": "Area",
+          "include_entities": "Additional sensors",
+          "exclude_entities": "Excluded sensors",
+          "include_climate": "Use thermostats and climate devices"
+        },
+        "data_description": {
+          "name": "Leave empty to use the area name.",
+          "area": "Every temperature, humidity, CO2, PM, VOC, pressure and illuminance sensor assigned to this area (directly or through its device) is used automatically, including sensors added later.",
+          "include_entities": "Sensors (or climate entities) outside the area to use as well.",
+          "exclude_entities": "Sensors of the area that must never be used.",
+          "include_climate": "Also use the current temperature and humidity reported by climate entities of the area (thermostats, radiator valves, air conditioners). Radiator valves measure near the radiator, so they are often outliers."
+        }
+      }
+    },
+    "error": {
+      "no_sources": "Choose an area or at least one sensor.",
+      "name_required": "Enter a room name."
+    },
+    "abort": {
+      "already_configured": "This area is already configured."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Room options",
+        "menu_options": {
+          "sources": "Sources",
+          "outliers": "Outlier detection",
+          "thresholds": "Minimum deviation per measurement",
+          "calibration": "Per-sensor calibration and weight",
+          "derived": "Derived values and area"
+        }
+      },
+      "sources": {
+        "title": "Sources",
+        "data": {
+          "area": "Area",
+          "include_entities": "Additional sensors",
+          "exclude_entities": "Excluded sensors",
+          "include_climate": "Use thermostats and climate devices"
+        },
+        "data_description": {
+          "area": "Every temperature, humidity, CO2, PM, VOC, pressure and illuminance sensor assigned to this area (directly or through its device) is used automatically, including sensors added later.",
+          "include_entities": "Sensors (or climate entities) outside the area to use as well.",
+          "exclude_entities": "Sensors of the area that must never be used.",
+          "include_climate": "Also use the current temperature and humidity reported by climate entities of the area (thermostats, radiator valves, air conditioners). Radiator valves measure near the radiator, so they are often outliers."
+        }
+      },
+      "outliers": {
+        "title": "Outlier detection",
+        "description": "A source is excluded when its distance from the median of the room exceeds both k × MAD and the minimum deviation of the measurement, for longer than the persistence time.",
+        "data": {
+          "outlier_k": "Sensitivity (k)",
+          "min_sensors": "Minimum sensors for exclusion",
+          "persistence_minutes": "Persistence before excluding",
+          "repair_after_minutes": "Create a repair after",
+          "stale_minutes": "Ignore sources silent for more than"
+        },
+        "data_description": {
+          "outlier_k": "Multiplier of the median absolute deviation. Higher = fewer exclusions. 3.5 is a common choice.",
+          "min_sensors": "With fewer sensors nobody is excluded (with two you cannot tell which one is wrong).",
+          "persistence_minutes": "A source must stay out of range this long before being excluded. Avoids exclusions on transients (heating starting, showers).",
+          "repair_after_minutes": "A repair issue is raised when an exclusion lasts this long. The binary sensor and the event are immediate.",
+          "stale_minutes": "Based on the last report of the sensor, not on the last change. 0 disables the check."
+        }
+      },
+      "thresholds": {
+        "title": "Minimum deviation per measurement",
+        "description": "Below these deviations from the median a source is never considered anomalous, however close the other sensors are.",
+        "data": {
+          "temperature": "Temperature",
+          "humidity": "Humidity",
+          "co2": "CO2",
+          "pm25": "PM2.5",
+          "pm10": "PM10",
+          "voc": "VOC",
+          "voc_parts": "VOC (ppb)",
+          "pressure": "Pressure",
+          "illuminance": "Illuminance",
+          "dew_point": "Dew point",
+          "apparent_temperature": "Apparent temperature",
+          "absolute_humidity": "Absolute humidity"
+        }
+      },
+      "calibration": {
+        "title": "Per-sensor calibration and weight",
+        "description": "Choose the sensor to calibrate.",
+        "data": {
+          "entity_id": "Sensor"
+        }
+      },
+      "calibration_entity": {
+        "title": "Per-sensor calibration and weight",
+        "description": "Calibration of {entity_id}.",
+        "data": {
+          "offset": "Offset",
+          "weight": "Weight"
+        },
+        "data_description": {
+          "offset": "Added to the value (in the unit of the measurement: °C, %, ppm, hPa...).",
+          "weight": "Weight in the average. 0 = only used to detect outliers."
+        }
+      },
+      "derived": {
+        "title": "Derived values and area",
+        "description": "Dew point, absolute humidity and apparent temperature are computed from the averaged temperature and humidity. Sensors that already measure them are grouped too.",
+        "data": {
+          "derived_policy": "Computed vs measured values",
+          "computed_weight": "Weight of the computed value",
+          "set_area_sensors": "Set as the temperature and humidity sensors of the area"
+        },
+        "data_description": {
+          "derived_policy": "How to combine the computed value with sensors that measure the same quantity.",
+          "computed_weight": "Weight of the computed value in the combined mode.",
+          "set_area_sensors": "The averages are shown on the area card and used by voice assistants."
+        }
+      }
+    },
+    "error": {
+      "no_sources": "Choose an area or at least one sensor."
+    },
+    "abort": {
+      "no_sources_found": "No source found yet for this room."
+    }
+  },
+  "selector": {
+    "derived_policy": {
+      "options": {
+        "combined": "Combined: the computed value is one more source, outliers excluded",
+        "computed": "Computed only: measured values are only compared",
+        "measured": "Prefer measured: the computed value is used only without measured sensors"
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "temperature": {
+        "name": "Average temperature"
+      },
+      "humidity": {
+        "name": "Average humidity"
+      },
+      "co2": {
+        "name": "Average CO2"
+      },
+      "pm25": {
+        "name": "Average PM2.5"
+      },
+      "pm10": {
+        "name": "Average PM10"
+      },
+      "voc": {
+        "name": "Average VOC"
+      },
+      "voc_parts": {
+        "name": "Average VOC (ppb)"
+      },
+      "pressure": {
+        "name": "Average pressure"
+      },
+      "illuminance": {
+        "name": "Average illuminance"
+      },
+      "dew_point": {
+        "name": "Dew point"
+      },
+      "apparent_temperature": {
+        "name": "Apparent temperature"
+      },
+      "absolute_humidity": {
+        "name": "Absolute humidity"
+      },
+      "mold_risk": {
+        "name": "Mould risk",
+        "state": {
+          "low": "Low",
+          "medium": "Medium",
+          "high": "High"
+        }
+      },
+      "active_sources": {
+        "name": "Active sources",
+        "state_attributes": {
+          "total": {
+            "name": "Total sources"
+          }
+        }
+      }
+    },
+    "binary_sensor": {
+      "anomaly": {
+        "name": "Anomalous sensor"
+      }
+    }
+  },
+  "issues": {
+    "outlier": {
+      "title": "{room}: {name} excluded from the average",
+      "description": "The {measurement} reported by **{name}** (`{entity_id}`) is {value} {unit}, {deviation} {unit} from the median of the room ({median} {unit}). It has been excluded from the average.\n\nCheck its position (sun, radiator, window), its battery or its calibration. You can set an offset in the room options or exclude it permanently. This issue disappears by itself when the value is back in range."
+    },
+    "disagreement": {
+      "title": "{room}: {measurement} sensors disagree",
+      "description": "The {measurement} sensors of {room} differ by {spread} {unit} and it is not possible to tell which one is wrong. Add a third sensor or check the existing ones."
+    }
+  },
+  "device": {
+    "room": {
+      "name": "Climate"
+    }
+  }
+}
