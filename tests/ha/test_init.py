@@ -10,6 +10,7 @@ from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import (
     area_registry as ar,
+    device_registry as dr,
     entity_registry as er,
     issue_registry as ir,
 )
@@ -21,8 +22,11 @@ from pytest_homeassistant_custom_component.common import (
 )
 
 from custom_components.ha_room_climate.const import (
+    CLIMATE_EXCLUDE,
+    CLIMATE_INCLUDE,
     CONF_AREA,
     CONF_CALIBRATION,
+    CONF_CLIMATE_MODE,
     CONF_EXCLUDE,
     CONF_SET_AREA_SENSORS,
     DEFAULT_OPTIONS,
@@ -39,6 +43,8 @@ async def setup_room(hass: HomeAssistant, **options) -> MockConfigEntry:
         title="Soggiorno",
         data={},
         options={**DEFAULT_OPTIONS, **options},
+        version=1,
+        minor_version=2,
     )
     entry.add_to_hass(hass)
     assert await hass.config_entries.async_setup(entry.entry_id)
@@ -188,3 +194,164 @@ async def test_unload(hass: HomeAssistant, area) -> None:
     assert await hass.config_entries.async_unload(entry.entry_id)
     await hass.async_block_till_done()
     assert entry.state is ConfigEntryState.NOT_LOADED
+
+
+def add_climate(hass: HomeAssistant, area_id: str, object_id: str, **attrs) -> str:
+    registry = er.async_get(hass)
+    entry = registry.async_get_or_create(
+        "climate", "test", object_id, suggested_object_id=object_id
+    )
+    registry.async_update_entity(entry.entity_id, area_id=area_id)
+    hass.states.async_set(entry.entity_id, attrs.pop("state", "heat"), attrs)
+    return entry.entity_id
+
+
+async def test_active_sources_by_device(hass: HomeAssistant, area) -> None:
+    owner = MockConfigEntry(domain="test")
+    owner.add_to_hass(hass)
+    device = dr.async_get(hass).async_get_or_create(
+        config_entry_id=owner.entry_id, identifiers={("test", "aqara")}, name="Aqara studio"
+    )
+    t1 = add_sensor(hass, None, "aqara_t", "20.0", device_id=device.id)
+    h1 = add_sensor(hass, None, "aqara_h", "50", "humidity", "%", device_id=device.id)
+    dr.async_get(hass).async_update_device(device.id, area_id=area.id)
+    add_sensor(hass, area.id, "loose_t", "22.0")
+    add_sensor(hass, area.id, "dead_h", "unavailable", "humidity", "%")
+
+    entry = await setup_room(hass, **{CONF_AREA: area.id})
+    state = hass.states.get(entity(hass, entry, "active_sources"))
+    assert state.state == "2"  # Aqara (temperature + humidity) + loose sensor
+    assert state.attributes["entities_used"] == 3
+    assert state.attributes["entities_total"] == 4
+    temps = {e["entity_id"]: e for e in state.attributes["by_measurement"]["temperature"]}
+    assert temps[t1]["device"] == "Aqara studio"
+    assert temps[t1]["status"] == "used"
+    assert temps[t1]["value"] == 20.0
+    hums = {e["entity_id"]: e for e in state.attributes["by_measurement"]["humidity"]}
+    assert hums[h1]["status"] == "used"
+    assert hums["sensor.dead_h"] == {
+        "entity_id": "sensor.dead_h",
+        "name": "dead h",
+        "device": None,
+        "status": "invalid",
+        "reason": "unavailable",
+    }
+
+
+async def test_thermostat_separate(hass: HomeAssistant, area) -> None:
+    add_sensor(hass, area.id, "t1", "20.0")
+    add_sensor(hass, area.id, "t2", "21.0")
+    climate = add_climate(
+        hass,
+        area.id,
+        "termostato",
+        current_temperature=23.0,
+        temperature=21.5,
+        hvac_action="heating",
+        friendly_name="Termostato",
+    )
+    entry = await setup_room(hass, **{CONF_AREA: area.id})  # default mode: separate
+    temp = hass.states.get(entity(hass, entry, "temperature"))
+    assert temp.state == "20.5"
+    assert climate not in str(temp.attributes["sources"])
+    assert temp.attributes["thermostats"][0]["offset"] == 2.5
+
+    setpoint = hass.states.get(entity(hass, entry, "thermostat_setpoint_termostato"))
+    assert setpoint.state == "21.5"
+    assert setpoint.name.endswith("Termostato setpoint")
+    offset = hass.states.get(entity(hass, entry, "thermostat_offset_termostato"))
+    assert offset.state == "2.5"
+    assert offset.attributes["device_class"] == "temperature_delta"
+    assert offset.attributes["hvac_action"] == "heating"
+    assert offset.attributes["in_average"] is False
+    gap = hass.states.get(entity(hass, entry, "thermostat_setpoint_gap_termostato"))
+    assert gap.state == "1.0"
+
+    # Live: setpoint changed on the thermostat.
+    hass.states.async_set(climate, "heat", {"current_temperature": 23.0, "temperature": 22.0})
+    await hass.async_block_till_done()
+    assert hass.states.get(gap.entity_id).state == "1.5"
+
+
+async def test_thermostat_in_average_compares_with_others(hass: HomeAssistant, area) -> None:
+    add_sensor(hass, area.id, "t1", "20.0")
+    add_sensor(hass, area.id, "t2", "21.0")
+    add_climate(hass, area.id, "termostato", current_temperature=23.0, temperature=21.5)
+    entry = await setup_room(hass, **{CONF_AREA: area.id, CONF_CLIMATE_MODE: CLIMATE_INCLUDE})
+    temp = hass.states.get(entity(hass, entry, "temperature"))
+    assert float(temp.state) == round((20 + 21 + 23) / 3, 2)
+    # Offset ignores the thermostat's own reading.
+    assert hass.states.get(entity(hass, entry, "thermostat_offset_termostato")).state == "2.5"
+
+
+async def test_thermostat_excluded(hass: HomeAssistant, area) -> None:
+    add_sensor(hass, area.id, "t1", "20.0")
+    add_climate(hass, area.id, "termostato", current_temperature=23.0, temperature=21.5)
+    entry = await setup_room(hass, **{CONF_AREA: area.id, CONF_CLIMATE_MODE: CLIMATE_EXCLUDE})
+    assert hass.states.get(entity(hass, entry, "temperature")).state == "20.0"
+    assert (
+        er.async_get(hass).async_get_entity_id(
+            "sensor", DOMAIN, f"{entry.entry_id}_thermostat_setpoint_termostato"
+        )
+        is None
+    )
+
+
+async def test_thermostat_heat_cool_setpoint(hass: HomeAssistant, area) -> None:
+    add_sensor(hass, area.id, "t1", "21.0")
+    add_climate(
+        hass,
+        area.id,
+        "clima",
+        state="heat_cool",
+        current_temperature=21.0,
+        target_temp_low=20.0,
+        target_temp_high=24.0,
+    )
+    entry = await setup_room(hass, **{CONF_AREA: area.id})
+    setpoint = hass.states.get(entity(hass, entry, "thermostat_setpoint_clima"))
+    assert setpoint.state == "22.0"
+    assert setpoint.attributes["setpoint_low"] == 20.0
+    assert setpoint.attributes["setpoint_high"] == 24.0
+
+
+async def test_migrate_include_climate(hass: HomeAssistant, area) -> None:
+    options = {**DEFAULT_OPTIONS, CONF_AREA: area.id, "include_climate": True}
+    options.pop(CONF_CLIMATE_MODE)
+    entry = MockConfigEntry(
+        domain=DOMAIN, title="Soggiorno", data={}, options=options, version=1, minor_version=1
+    )
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    assert entry.minor_version == 2
+    assert entry.options[CONF_CLIMATE_MODE] == CLIMATE_INCLUDE
+    assert "include_climate" not in entry.options
+
+
+async def test_migrate_keeps_existing_mode(hass: HomeAssistant, area) -> None:
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        title="Soggiorno",
+        data={},
+        options={**DEFAULT_OPTIONS, CONF_AREA: area.id, CONF_CLIMATE_MODE: CLIMATE_EXCLUDE},
+        version=1,
+        minor_version=1,
+    )
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    assert entry.options[CONF_CLIMATE_MODE] == CLIMATE_EXCLUDE
+
+
+async def test_diagnostics(hass: HomeAssistant, area) -> None:
+    from custom_components.ha_room_climate.diagnostics import (
+        async_get_config_entry_diagnostics,
+    )
+
+    add_sensor(hass, area.id, "t1", "20.0")
+    add_climate(hass, area.id, "termostato", current_temperature=22.0, temperature=21.0)
+    entry = await setup_room(hass, **{CONF_AREA: area.id})
+    diag = await async_get_config_entry_diagnostics(hass, entry)
+    assert diag["thermostats"]["climate.termostato"]["offset"] == 2.0
+    assert diag["details"]["temperature"][0]["entity_id"] == "sensor.t1"

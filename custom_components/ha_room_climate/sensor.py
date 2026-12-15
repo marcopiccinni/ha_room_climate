@@ -9,15 +9,21 @@ from homeassistant.components.sensor import (
     SensorEntity,
     SensorStateClass,
 )
-from homeassistant.const import EntityCategory
+from homeassistant.const import EntityCategory, UnitOfTemperature
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
-from .const import ACTIVE_SOURCES, MOLD_RISK
-from .coordinator import RoomClimateConfigEntry, RoomClimateCoordinator
+from .const import (
+    ACTIVE_SOURCES,
+    MOLD_RISK,
+    THERMOSTAT_KINDS,
+    THERMOSTAT_OFFSET,
+    THERMOSTAT_SETPOINT,
+)
+from .coordinator import RoomClimateConfigEntry, RoomClimateCoordinator, ThermostatData
 from .derived import MOLD_RISK_OPTIONS
 from .entity import RoomClimateEntity
-from .measurements import MEASUREMENTS
+from .measurements import MEASUREMENTS, TEMPERATURE
 
 PARALLEL_UPDATES = 0
 
@@ -48,6 +54,13 @@ async def async_setup_entry(
         if ACTIVE_SOURCES not in created:
             created.add(ACTIVE_SOURCES)
             new.append(RoomActiveSourcesSensor(coordinator))
+        for entity_id in data.thermostats:
+            for kind in THERMOSTAT_KINDS:
+                marker = f"{entity_id}|{kind}"
+                if marker in created:
+                    continue
+                created.add(marker)
+                new.append(RoomThermostatSensor(coordinator, entity_id, kind))
         if new:
             async_add_entities(new)
 
@@ -73,6 +86,7 @@ class RoomMeasurementSensor(RoomClimateEntity, SensorEntity):
             "disagreement",
             "computed",
             "computed_vs_measured_delta",
+            "thermostats",
         }
     )
 
@@ -126,6 +140,18 @@ class RoomMeasurementSensor(RoomClimateEntity, SensorEntity):
             "threshold": _r(result.threshold),
             "disagreement": result.disagreement,
         }
+        if self._key == TEMPERATURE and data.thermostats:
+            attrs["thermostats"] = [
+                {
+                    "entity_id": t.entity_id,
+                    "temperature": _r(t.temperature),
+                    "setpoint": _r(t.setpoint),
+                    "offset": t.offset,
+                    "setpoint_gap": t.setpoint_gap,
+                    "in_average": t.in_average,
+                }
+                for t in data.thermostats.values()
+            ]
         if MEASUREMENTS[self._key].derived:
             attrs["computed"] = _r(data.computed.get(self._key))
             attrs["computed_vs_measured_delta"] = data.computed_delta.get(self._key)
@@ -153,23 +179,99 @@ class RoomActiveSourcesSensor(RoomClimateEntity, SensorEntity):
     _attr_entity_category = EntityCategory.DIAGNOSTIC
     _attr_state_class = SensorStateClass.MEASUREMENT
     _attr_translation_key = ACTIVE_SOURCES
-    _unrecorded_attributes = frozenset({"total", "excluded", "invalid"})
+    _unrecorded_attributes = frozenset(
+        {"devices", "entities_used", "entities_total", "excluded", "by_measurement"}
+    )
 
     def __init__(self, coordinator: RoomClimateCoordinator) -> None:
         super().__init__(coordinator, ACTIVE_SOURCES)
 
     @property
     def native_value(self) -> int:
-        data = self.coordinator.data
-        return sum(1 for result in data.results.values() for s in result.used if not s.virtual)
+        """Physical devices with at least one reading used in the averages."""
+        return len(self.coordinator.data.devices_used)
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
         data = self.coordinator.data
         return {
-            "total": len(data.sources),
+            "devices": data.devices_used,
+            "entities_used": data.entities_used,
+            "entities_total": len({s.entity_id for s in data.sources}),
             "excluded": sum(len(r.excluded) for r in data.results.values()),
-            "invalid": dict(data.invalid),
+            "by_measurement": data.details,
+        }
+
+
+class RoomThermostatSensor(RoomClimateEntity, SensorEntity):
+    """Setpoint of a thermostat, or how it compares with the room average."""
+
+    _attr_state_class = SensorStateClass.MEASUREMENT
+    _attr_native_unit_of_measurement = UnitOfTemperature.CELSIUS
+    _attr_suggested_display_precision = 1
+    _unrecorded_attributes = frozenset(
+        {
+            "thermostat",
+            "thermostat_temperature",
+            "room_temperature",
+            "setpoint",
+            "setpoint_low",
+            "setpoint_high",
+            "hvac_mode",
+            "hvac_action",
+            "in_average",
+        }
+    )
+
+    def __init__(self, coordinator: RoomClimateCoordinator, entity_id: str, kind: str) -> None:
+        super().__init__(coordinator, f"{kind}_{entity_id.split('.', 1)[1]}")
+        self._thermostat = entity_id
+        self._kind = kind
+        self._attr_translation_key = kind
+        thermostat = coordinator.data.thermostats.get(entity_id)
+        self._attr_translation_placeholders = {
+            "thermostat": thermostat.name if thermostat else entity_id
+        }
+        self._attr_device_class = (
+            SensorDeviceClass.TEMPERATURE
+            if kind == THERMOSTAT_SETPOINT
+            else SensorDeviceClass.TEMPERATURE_DELTA
+        )
+
+    @property
+    def _data(self) -> ThermostatData | None:
+        return self.coordinator.data.thermostats.get(self._thermostat)
+
+    @property
+    def native_value(self) -> float | None:
+        thermostat = self._data
+        if thermostat is None:
+            return None
+        if self._kind == THERMOSTAT_SETPOINT:
+            return _r(thermostat.setpoint)
+        if self._kind == THERMOSTAT_OFFSET:
+            return thermostat.offset
+        return thermostat.setpoint_gap
+
+    @property
+    def available(self) -> bool:
+        return super().available and self.native_value is not None
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        thermostat = self._data
+        if thermostat is None:
+            return {}
+        return {
+            "thermostat": thermostat.entity_id,
+            "thermostat_temperature": _r(thermostat.temperature),
+            "room_temperature": _r(thermostat.room_temperature),
+            "setpoint": _r(thermostat.setpoint),
+            "setpoint_low": _r(thermostat.setpoint_low),
+            "setpoint_high": _r(thermostat.setpoint_high),
+            "hvac_mode": thermostat.hvac_mode,
+            "hvac_action": thermostat.hvac_action,
+            "in_average": thermostat.in_average,
         }
 
 

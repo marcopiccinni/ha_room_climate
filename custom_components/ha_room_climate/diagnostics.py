@@ -24,6 +24,16 @@ async def async_get_config_entry_diagnostics(
         "computed": data.computed if data else None,
         "computed_delta": data.computed_delta if data else None,
         "invalid": data.invalid if data else None,
+        "thermostats": (
+            {
+                eid: {**asdict(t), "offset": t.offset, "setpoint_gap": t.setpoint_gap}
+                for eid, t in data.thermostats.items()
+            }
+            if data
+            else None
+        ),
+        "devices_used": data.devices_used if data else None,
+        "details": data.details if data else None,
         "results": {
             key: {
                 "value": r.value,

@@ -5,6 +5,26 @@ Tutte le modifiche degne di nota di questo progetto.
 Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/) e il
 progetto usa il [Versionamento Semantico](https://semver.org/lang/it/).
 
+## [0.2.0] - 2026-12-15
+
+### Aggiunto
+
+- **Termostati**: nuova opzione con tre modalità – *Separati* (default, fuori
+  dalla media), *Nella media*, *Ignorati*. Per ogni termostato: temperatura
+  impostata (anche `heat_cool`), scostamento termostato − stanza e distanza
+  dal setpoint, sempre calcolati contro la media degli altri sensori.
+- Attributo `thermostats` sul sensore *Temperatura media*.
+- Diagnostica con termostati e dettaglio delle sorgenti.
+
+### Modificato
+
+- **Sorgenti attive** ora conta i **dispositivi fisici** (prima le letture per
+  misura) e mostra il dettaglio per misura: nome, dispositivo, valore, stato e
+  motivo.
+- L'opzione booleana *Usa termostati* è sostituita dalla modalità; le stanze
+  esistenti vengono migrate (attiva → *Nella media*, disattiva → *Separati*).
+  Un'entità `climate` aggiunta a mano segue ora la modalità scelta.
+
 ## [0.1.0] - 2026-12-15
 
 ### Aggiunto

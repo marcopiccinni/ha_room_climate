@@ -1,12 +1,24 @@
 {
   "entity": {
     "sensor": {
-      "co2": { "default": "mdi:molecule-co2" },
-      "voc": { "default": "mdi:air-filter" },
-      "voc_parts": { "default": "mdi:air-filter" },
-      "dew_point": { "default": "mdi:thermometer-water" },
-      "apparent_temperature": { "default": "mdi:home-thermometer" },
-      "absolute_humidity": { "default": "mdi:water" },
+      "co2": {
+        "default": "mdi:molecule-co2"
+      },
+      "voc": {
+        "default": "mdi:air-filter"
+      },
+      "voc_parts": {
+        "default": "mdi:air-filter"
+      },
+      "dew_point": {
+        "default": "mdi:thermometer-water"
+      },
+      "apparent_temperature": {
+        "default": "mdi:home-thermometer"
+      },
+      "absolute_humidity": {
+        "default": "mdi:water"
+      },
       "mold_risk": {
         "default": "mdi:shield-check",
         "state": {
@@ -14,12 +26,25 @@
           "high": "mdi:alert"
         }
       },
-      "active_sources": { "default": "mdi:counter" }
+      "active_sources": {
+        "default": "mdi:counter"
+      },
+      "thermostat_setpoint": {
+        "default": "mdi:thermostat"
+      },
+      "thermostat_offset": {
+        "default": "mdi:thermometer-lines"
+      },
+      "thermostat_setpoint_gap": {
+        "default": "mdi:thermometer-chevron-up"
+      }
     },
     "binary_sensor": {
       "anomaly": {
         "default": "mdi:thermometer-check",
-        "state": { "on": "mdi:thermometer-alert" }
+        "state": {
+          "on": "mdi:thermometer-alert"
+        }
       }
     }
   }

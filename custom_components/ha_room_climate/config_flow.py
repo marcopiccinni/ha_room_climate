@@ -15,13 +15,14 @@ from homeassistant.helpers import area_registry as ar, selector
 import voluptuous as vol
 
 from .const import (
+    CLIMATE_MODES,
     CONF_AREA,
     CONF_CALIBRATION,
+    CONF_CLIMATE_MODE,
     CONF_COMPUTED_WEIGHT,
     CONF_DERIVED_POLICY,
     CONF_EXCLUDE,
     CONF_INCLUDE,
-    CONF_INCLUDE_CLIMATE,
     CONF_MIN_SENSORS,
     CONF_OFFSET,
     CONF_OUTLIER_K,
@@ -54,9 +55,15 @@ def _sources_schema(options: dict[str, Any]) -> dict[Any, Any]:
             selector.EntitySelectorConfig(domain=_SOURCE_DOMAINS, multiple=True)
         ),
         vol.Optional(
-            CONF_INCLUDE_CLIMATE,
-            default=options.get(CONF_INCLUDE_CLIMATE, DEFAULT_OPTIONS[CONF_INCLUDE_CLIMATE]),
-        ): selector.BooleanSelector(),
+            CONF_CLIMATE_MODE,
+            default=options.get(CONF_CLIMATE_MODE, DEFAULT_OPTIONS[CONF_CLIMATE_MODE]),
+        ): selector.SelectSelector(
+            selector.SelectSelectorConfig(
+                options=CLIMATE_MODES,
+                translation_key=CONF_CLIMATE_MODE,
+                mode=selector.SelectSelectorMode.LIST,
+            )
+        ),
     }
 
 
@@ -79,6 +86,7 @@ class RoomClimateConfigFlow(ConfigFlow, domain=DOMAIN):
     """Create one entry per room."""
 
     VERSION = 1
+    MINOR_VERSION = 2
 
     async def async_step_user(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         errors: dict[str, str] = {}

@@ -12,7 +12,9 @@ EVENT_OUTLIER: Final = f"{DOMAIN}_outlier"
 CONF_AREA: Final = "area"
 CONF_INCLUDE: Final = "include_entities"
 CONF_EXCLUDE: Final = "exclude_entities"
+# Replaced by CONF_CLIMATE_MODE in options version 1.2 (kept for migration).
 CONF_INCLUDE_CLIMATE: Final = "include_climate"
+CONF_CLIMATE_MODE: Final = "climate_mode"
 CONF_OUTLIER_K: Final = "outlier_k"
 CONF_MIN_SENSORS: Final = "min_sensors"
 CONF_PERSISTENCE: Final = "persistence_minutes"
@@ -31,11 +33,18 @@ POLICY_COMPUTED: Final = "computed"
 POLICY_MEASURED: Final = "measured"
 DERIVED_POLICIES: Final = [POLICY_COMBINED, POLICY_COMPUTED, POLICY_MEASURED]
 
+# How climate entities (thermostats, radiator valves, air conditioners) are
+# treated: averaged with the other sensors, shown apart, or ignored.
+CLIMATE_SEPARATE: Final = "separate"
+CLIMATE_INCLUDE: Final = "include"
+CLIMATE_EXCLUDE: Final = "exclude"
+CLIMATE_MODES: Final = [CLIMATE_SEPARATE, CLIMATE_INCLUDE, CLIMATE_EXCLUDE]
+
 DEFAULT_OPTIONS: Final[dict] = {
     CONF_AREA: None,
     CONF_INCLUDE: [],
     CONF_EXCLUDE: [],
-    CONF_INCLUDE_CLIMATE: False,
+    CONF_CLIMATE_MODE: CLIMATE_SEPARATE,
     CONF_OUTLIER_K: 3.5,
     CONF_MIN_SENSORS: 3,
     CONF_PERSISTENCE: 10,
@@ -79,3 +88,8 @@ COMPUTED_SOURCE: Final = "computed"
 
 MOLD_RISK: Final = "mold_risk"
 ACTIVE_SOURCES: Final = "active_sources"
+
+THERMOSTAT_SETPOINT: Final = "thermostat_setpoint"
+THERMOSTAT_OFFSET: Final = "thermostat_offset"
+THERMOSTAT_SETPOINT_GAP: Final = "thermostat_setpoint_gap"
+THERMOSTAT_KINDS: Final = (THERMOSTAT_SETPOINT, THERMOSTAT_OFFSET, THERMOSTAT_SETPOINT_GAP)

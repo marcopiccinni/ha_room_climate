@@ -49,7 +49,7 @@ Alla creazione scegli:
 | Area | Tutti i sensori ambientali dell'area (dell'entità o del suo dispositivo) |
 | Sensori aggiuntivi | Entità fuori dall'area da usare comunque |
 | Sensori esclusi | Entità dell'area da non usare mai |
-| Usa termostati e climatizzatori | Usa anche `current_temperature` / `current_humidity` delle entità `climate` |
+| Termostati e climatizzatori | **Separati** (default), **Nella media** o **Ignorati**: vedi [Termostati](#termostati) |
 
 Vengono ignorati in automatico: sensori **diagnostici** (es. temperatura interna
 di una presa), sensori disabilitati o nascosti, sensori che sono già aggregati
@@ -59,7 +59,7 @@ aggiunto a mano viene sempre usato.
 
 Dalle **opzioni** (menu *Configura*):
 
-- **Sorgenti** – area, sensori aggiunti/esclusi, entità clima.
+- **Sorgenti** – area, sensori aggiunti/esclusi, modalità dei termostati.
 - **Rilevamento anomalie** – sensibilità `k`, sensori minimi, persistenza,
   dopo quanto aprire una riparazione, dopo quanto ignorare un sensore muto.
 - **Scostamento minimo per misura** – sotto questa distanza dalla mediana un
@@ -87,7 +87,10 @@ il nome della stanza.
 | `sensor.<area>_clima_temperatura_percepita` | Formula di Steadman senza vento (interni) |
 | `sensor.<area>_clima_rischio_muffa` | Basso / Medio / Alto (UR ≥ 60 % medio, ≥ 70 % alto) |
 | `binary_sensor.<area>_clima_sensore_anomalo` | Classe *problema*: acceso se una sorgente è esclusa o i sensori non concordano |
-| `sensor.<area>_clima_sorgenti_attive` | Diagnostico: sorgenti usate |
+| `sensor.<area>_clima_sorgenti_attive` | Diagnostico: **dispositivi** usati, con il dettaglio delle sorgenti (vedi sotto) |
+| `sensor.<area>_clima_temperatura_impostata_<termostato>` | Temperatura impostata sul termostato |
+| `sensor.<area>_clima_scostamento_<termostato>` | Temperatura del termostato − media della stanza |
+| `sensor.<area>_clima_distanza_dal_setpoint_<termostato>` | Temperatura impostata − media della stanza |
 
 Attributi dei sensori medi: `sources`, `used`, `excluded` (con valore e
 scostamento), `invalid` (motivo: `unavailable`, `stale`, `unit`, …), `median`,
@@ -131,6 +134,53 @@ Modalità:
   solo per il confronto (e per le segnalazioni).
 - **Preferisci misurato**: si usa la media dei misurati; il calcolato solo se
   mancano.
+
+## Sorgenti attive
+
+Lo stato è il numero di **dispositivi fisici** che contribuiscono alle medie:
+un sensore che misura temperatura e umidità conta 1. Gli attributi spiegano il
+dettaglio:
+
+- `devices` – nomi dei dispositivi usati;
+- `entities_used` / `entities_total` – entità usate e trovate;
+- `excluded` – letture escluse come anomale;
+- `by_measurement` – per ogni misura, una riga per sorgente con `entity_id`,
+  `name`, `device`, `value`, `status` (`used`, `candidate`, `excluded`,
+  `invalid`) e `reason` se non valida (`unavailable`, `stale`, `unit`, …).
+  Per i termostati in media c'è anche `attribute` (`current_temperature` o
+  `current_humidity`).
+
+## Termostati
+
+Per le entità `climate` dell'area (o aggiunte a mano) si legge sempre la
+temperatura **misurata** (`current_temperature`), mai quella impostata, per la
+media. La modalità si sceglie in configurazione e nelle opzioni *Sorgenti*:
+
+- **Separati** (default) – il termostato **non entra nella media** ma viene
+  confrontato con essa. È la scelta consigliata: il sensore del termostato è
+  spesso in un punto poco rappresentativo (a parete, vicino al termosifone per
+  le valvole) e un riferimento indipendente serve per correggere il setpoint.
+- **Nella media** – temperatura e umidità attuali del termostato contano come
+  un sensore, con il rilevamento anomalie.
+- **Ignorati** – nessuna entità per i termostati.
+
+Nelle prime due modalità, per ogni termostato:
+
+| Entità | Significato |
+| --- | --- |
+| Temperatura impostata | `temperature`; in `heat_cool` la media di `target_temp_low` e `target_temp_high` (anche come attributi) |
+| Scostamento | termostato − stanza. Positivo = il termostato legge più caldo della stanza |
+| Distanza dal setpoint | impostata − stanza. Positivo = la stanza è sotto la temperatura richiesta |
+
+La "stanza" è sempre la media **degli altri sensori**: anche in modalità *Nella
+media* il termostato non viene confrontato con se stesso. Attributi:
+`thermostat_temperature`, `room_temperature`, `hvac_mode`, `hvac_action`,
+`in_average`. Il sensore *Temperatura media* ha inoltre l'attributo
+`thermostats` con il riepilogo.
+
+Esempio: termostato a 23 °C, altri sensori in media a 20,5 °C, impostata 21,5
+°C → scostamento **+2,5**, distanza dal setpoint **+1,0**: la stanza è un grado
+sotto il richiesto mentre il termostato crede di averlo superato.
 
 ## Segnalazioni
 

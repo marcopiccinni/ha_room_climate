@@ -10,14 +10,14 @@
           "area": "Area",
           "include_entities": "Additional sensors",
           "exclude_entities": "Excluded sensors",
-          "include_climate": "Use thermostats and climate devices"
+          "climate_mode": "Thermostats and climate devices"
         },
         "data_description": {
           "name": "Leave empty to use the area name.",
           "area": "Every temperature, humidity, CO2, PM, VOC, pressure and illuminance sensor assigned to this area (directly or through its device) is used automatically, including sensors added later.",
           "include_entities": "Sensors (or climate entities) outside the area to use as well.",
           "exclude_entities": "Sensors of the area that must never be used.",
-          "include_climate": "Also use the current temperature and humidity reported by climate entities of the area (thermostats, radiator valves, air conditioners). Radiator valves measure near the radiator, so they are often outliers."
+          "climate_mode": "Climate entities of the area or added above (thermostats, radiator valves, air conditioners). Separate: they are compared with the average (setpoint, thermostat minus room, setpoint minus room) without changing it. In the average: their current temperature and humidity are averaged too; the comparison always uses the other sensors only."
         }
       }
     },
@@ -47,13 +47,13 @@
           "area": "Area",
           "include_entities": "Additional sensors",
           "exclude_entities": "Excluded sensors",
-          "include_climate": "Use thermostats and climate devices"
+          "climate_mode": "Thermostats and climate devices"
         },
         "data_description": {
           "area": "Every temperature, humidity, CO2, PM, VOC, pressure and illuminance sensor assigned to this area (directly or through its device) is used automatically, including sensors added later.",
           "include_entities": "Sensors (or climate entities) outside the area to use as well.",
           "exclude_entities": "Sensors of the area that must never be used.",
-          "include_climate": "Also use the current temperature and humidity reported by climate entities of the area (thermostats, radiator valves, air conditioners). Radiator valves measure near the radiator, so they are often outliers."
+          "climate_mode": "Climate entities of the area or added above (thermostats, radiator valves, air conditioners). Separate: they are compared with the average (setpoint, thermostat minus room, setpoint minus room) without changing it. In the average: their current temperature and humidity are averaged too; the comparison always uses the other sensors only."
         }
       },
       "outliers": {
@@ -140,6 +140,18 @@
         "computed": "Computed only: measured values are only compared",
         "measured": "Prefer measured: the computed value is used only without measured sensors"
       }
+    },
+    "climate_mode": {
+      "options": {
+        "separate": "Separate: not in the average, compared with it (setpoint, offset)",
+        "include": "In the average: the thermostat temperature counts as one more sensor",
+        "exclude": "Ignore thermostats"
+      }
+    }
+  },
+  "device": {
+    "room": {
+      "name": "Climate"
     }
   },
   "entity": {
@@ -190,11 +202,16 @@
       },
       "active_sources": {
         "name": "Active sources",
-        "state_attributes": {
-          "total": {
-            "name": "Total sources"
-          }
-        }
+        "unit_of_measurement": "devices"
+      },
+      "thermostat_setpoint": {
+        "name": "{thermostat} setpoint"
+      },
+      "thermostat_offset": {
+        "name": "{thermostat} offset"
+      },
+      "thermostat_setpoint_gap": {
+        "name": "{thermostat} distance from setpoint"
       }
     },
     "binary_sensor": {
@@ -211,11 +228,6 @@
     "disagreement": {
       "title": "{room}: {measurement} sensors disagree",
       "description": "The {measurement} sensors of {room} differ by {spread} {unit} and it is not possible to tell which one is wrong. Add a third sensor or check the existing ones."
-    }
-  },
-  "device": {
-    "room": {
-      "name": "Climate"
     }
   }
 }

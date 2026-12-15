@@ -10,14 +10,14 @@
           "area": "Area",
           "include_entities": "Sensori aggiuntivi",
           "exclude_entities": "Sensori esclusi",
-          "include_climate": "Usa termostati e climatizzatori"
+          "climate_mode": "Termostati e climatizzatori"
         },
         "data_description": {
           "name": "Lascia vuoto per usare il nome dell'area.",
           "area": "Tutti i sensori di temperatura, umidità, CO2, PM, VOC, pressione e luminosità assegnati a questa area (direttamente o tramite il dispositivo) vengono usati in automatico, anche quelli aggiunti in seguito.",
           "include_entities": "Sensori (o entità clima) fuori dall'area da usare comunque.",
           "exclude_entities": "Sensori dell'area da non usare mai.",
-          "include_climate": "Usa anche temperatura e umidità attuali riportate dalle entità clima dell'area (termostati, valvole termostatiche, condizionatori). Le valvole misurano vicino al termosifone e risultano spesso anomale."
+          "climate_mode": "Entità clima dell'area o aggiunte sopra (termostati, valvole termostatiche, condizionatori). Separati: vengono confrontati con la media (temperatura impostata, termostato meno stanza, impostata meno stanza) senza modificarla. Nella media: anche la loro temperatura e umidità attuali entrano nella media; il confronto usa sempre solo gli altri sensori."
         }
       }
     },
@@ -47,13 +47,13 @@
           "area": "Area",
           "include_entities": "Sensori aggiuntivi",
           "exclude_entities": "Sensori esclusi",
-          "include_climate": "Usa termostati e climatizzatori"
+          "climate_mode": "Termostati e climatizzatori"
         },
         "data_description": {
           "area": "Tutti i sensori di temperatura, umidità, CO2, PM, VOC, pressione e luminosità assegnati a questa area (direttamente o tramite il dispositivo) vengono usati in automatico, anche quelli aggiunti in seguito.",
           "include_entities": "Sensori (o entità clima) fuori dall'area da usare comunque.",
           "exclude_entities": "Sensori dell'area da non usare mai.",
-          "include_climate": "Usa anche temperatura e umidità attuali riportate dalle entità clima dell'area (termostati, valvole termostatiche, condizionatori). Le valvole misurano vicino al termosifone e risultano spesso anomale."
+          "climate_mode": "Entità clima dell'area o aggiunte sopra (termostati, valvole termostatiche, condizionatori). Separati: vengono confrontati con la media (temperatura impostata, termostato meno stanza, impostata meno stanza) senza modificarla. Nella media: anche la loro temperatura e umidità attuali entrano nella media; il confronto usa sempre solo gli altri sensori."
         }
       },
       "outliers": {
@@ -140,6 +140,18 @@
         "computed": "Solo calcolato: i valori misurati servono solo per il confronto",
         "measured": "Preferisci misurato: il calcolato si usa solo se mancano sensori"
       }
+    },
+    "climate_mode": {
+      "options": {
+        "separate": "Separati: fuori dalla media, confrontati con essa (setpoint, scostamento)",
+        "include": "Nella media: la temperatura del termostato conta come un sensore",
+        "exclude": "Ignora i termostati"
+      }
+    }
+  },
+  "device": {
+    "room": {
+      "name": "Clima"
     }
   },
   "entity": {
@@ -190,11 +202,16 @@
       },
       "active_sources": {
         "name": "Sorgenti attive",
-        "state_attributes": {
-          "total": {
-            "name": "Sorgenti totali"
-          }
-        }
+        "unit_of_measurement": "dispositivi"
+      },
+      "thermostat_setpoint": {
+        "name": "Temperatura impostata {thermostat}"
+      },
+      "thermostat_offset": {
+        "name": "Scostamento {thermostat}"
+      },
+      "thermostat_setpoint_gap": {
+        "name": "Distanza dal setpoint {thermostat}"
       }
     },
     "binary_sensor": {
@@ -211,11 +228,6 @@
     "disagreement": {
       "title": "{room}: i sensori di {measurement} non concordano",
       "description": "I sensori di {measurement} di {room} differiscono di {spread} {unit} e non è possibile capire quale sbagli. Aggiungi un terzo sensore o controlla quelli esistenti."
-    }
-  },
-  "device": {
-    "room": {
-      "name": "Clima"
     }
   }
 }

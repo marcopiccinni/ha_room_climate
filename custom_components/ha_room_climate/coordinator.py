@@ -35,21 +35,25 @@ from .aggregator import (
     KIND_CLEARED,
     KIND_DETECTED,
     KIND_DISAGREEMENT,
+    STATUS_OUTLIER,
     AggregateResult,
     OutlierParams,
     OutlierTracker,
     Reading,
+    weighted_mean,
 )
 from .const import (
     AGGREGATE_PLATFORMS,
+    CLIMATE_EXCLUDE,
+    CLIMATE_INCLUDE,
     COMPUTED_SOURCE,
     CONF_AREA,
     CONF_CALIBRATION,
+    CONF_CLIMATE_MODE,
     CONF_COMPUTED_WEIGHT,
     CONF_DERIVED_POLICY,
     CONF_EXCLUDE,
     CONF_INCLUDE,
-    CONF_INCLUDE_CLIMATE,
     CONF_MIN_SENSORS,
     CONF_OFFSET,
     CONF_OUTLIER_K,
@@ -89,6 +93,43 @@ class Source:
     measurement: str
     attribute: str | None = None
     manual: bool = False
+    device_id: str | None = None
+
+    @property
+    def source_id(self) -> str:
+        """Id used in readings: entity id, plus the attribute for climates."""
+        return f"{self.entity_id}#{self.attribute}" if self.attribute else self.entity_id
+
+
+@dataclass(slots=True)
+class ThermostatData:
+    """A climate entity of the room compared with the room average."""
+
+    entity_id: str
+    name: str
+    temperature: float | None = None
+    setpoint: float | None = None
+    setpoint_low: float | None = None
+    setpoint_high: float | None = None
+    hvac_mode: str | None = None
+    hvac_action: str | None = None
+    in_average: bool = False
+    # Room average without this thermostat's own reading.
+    room_temperature: float | None = None
+
+    @property
+    def offset(self) -> float | None:
+        """Thermostat reading minus the room: > 0 means it reads warmer."""
+        if self.temperature is None or self.room_temperature is None:
+            return None
+        return round(self.temperature - self.room_temperature, 2)
+
+    @property
+    def setpoint_gap(self) -> float | None:
+        """Setpoint minus the room: > 0 means the room is below the setpoint."""
+        if self.setpoint is None or self.room_temperature is None:
+            return None
+        return round(self.setpoint - self.room_temperature, 2)
 
 
 @dataclass(slots=True)
@@ -102,6 +143,11 @@ class RoomData:
     mold_risk: str | None = None
     sources: list[Source] = field(default_factory=list)
     invalid: dict[str, str] = field(default_factory=dict)
+    thermostats: dict[str, ThermostatData] = field(default_factory=dict)
+    # Per measurement: one entry per source with name, device, value, status.
+    details: dict[str, list[dict[str, Any]]] = field(default_factory=dict)
+    devices_used: list[str] = field(default_factory=list)
+    entities_used: int = 0
 
     @property
     def problems(self) -> list[dict[str, Any]]:
@@ -150,6 +196,7 @@ class RoomClimateCoordinator(DataUpdateCoordinator[RoomData]):
         self.room_name = entry.title
         self.area_id: str | None = _option(entry, CONF_AREA)
         self.sources: list[Source] = []
+        self.thermostats: list[str] = []
         self._trackers: dict[str, OutlierTracker] = {}
         self._issues: set[str] = set()
         self._unsub_state: Callable[[], None] | None = None
@@ -249,7 +296,7 @@ class RoomClimateCoordinator(DataUpdateCoordinator[RoomData]):
         ent_reg = er.async_get(hass)
         include: list[str] = _option(self.config_entry, CONF_INCLUDE)
         exclude: set[str] = set(_option(self.config_entry, CONF_EXCLUDE))
-        include_climate: bool = _option(self.config_entry, CONF_INCLUDE_CLIMATE)
+        climate_mode: str = _option(self.config_entry, CONF_CLIMATE_MODE)
 
         candidates: dict[str, bool] = {}
         if self.area_id:
@@ -265,6 +312,7 @@ class RoomClimateCoordinator(DataUpdateCoordinator[RoomData]):
             candidates[entity_id] = True
 
         sources: list[Source] = []
+        thermostats: list[str] = []
         seen_device_measure: set[tuple[str, str]] = set()
         for entity_id, manual in sorted(candidates.items(), key=lambda i: not i[1]):
             if entity_id in exclude:
@@ -280,15 +328,20 @@ class RoomClimateCoordinator(DataUpdateCoordinator[RoomData]):
             if reg is not None and reg.platform == DOMAIN:
                 continue
             domain = entity_id.split(".", 1)[0]
+            device_id = reg.device_id if reg else None
             if domain == "climate":
-                if not (include_climate or manual):
+                if climate_mode == CLIMATE_EXCLUDE:
                     continue
-                sources.extend(
-                    [
-                        Source(entity_id, TEMPERATURE, "current_temperature", manual),
-                        Source(entity_id, HUMIDITY, "current_humidity", manual),
-                    ]
-                )
+                thermostats.append(entity_id)
+                if climate_mode == CLIMATE_INCLUDE:
+                    sources.extend(
+                        [
+                            Source(
+                                entity_id, TEMPERATURE, "current_temperature", manual, device_id
+                            ),
+                            Source(entity_id, HUMIDITY, "current_humidity", manual, device_id),
+                        ]
+                    )
                 continue
             key = self._classify(entity_id, reg)
             if key is None:
@@ -300,11 +353,12 @@ class RoomClimateCoordinator(DataUpdateCoordinator[RoomData]):
                 if marker in seen_device_measure:
                     continue
                 seen_device_measure.add(marker)
-            sources.append(Source(entity_id, key, None, manual))
+            sources.append(Source(entity_id, key, None, manual, device_id))
 
-        if sources != self.sources:
-            _LOGGER.debug("%s: sources %s", self.room_name, sources)
+        if sources != self.sources or thermostats != self.thermostats:
+            _LOGGER.debug("%s: sources %s, thermostats %s", self.room_name, sources, thermostats)
         self.sources = sources
+        self.thermostats = thermostats
 
     def _classify(self, entity_id: str, reg: er.RegistryEntry | None) -> str | None:
         state = self.hass.states.get(entity_id)
@@ -328,15 +382,15 @@ class RoomClimateCoordinator(DataUpdateCoordinator[RoomData]):
     def _subscribe_states(self) -> None:
         if self._unsub_state:
             self._unsub_state()
-        entity_ids = sorted({s.entity_id for s in self.sources})
+        entity_ids = sorted({s.entity_id for s in self.sources} | set(self.thermostats))
         self._unsub_state = async_track_state_change_event(
             self.hass, entity_ids, self._handle_state_event
         )
 
     async def _async_resolve_and_refresh(self) -> None:
-        old = self.sources
+        old = (self.sources, self.thermostats)
         self._resolve_sources()
-        if old != self.sources:
+        if old != (self.sources, self.thermostats):
             self._subscribe_states()
         self._recompute()
 
@@ -354,9 +408,9 @@ class RoomClimateCoordinator(DataUpdateCoordinator[RoomData]):
     def _handle_interval(self, _now: Any) -> None:
         # Re-run discovery too: sensors that had no state (and therefore no
         # device class) at start-up are picked up once they report.
-        old = self.sources
+        old = (self.sources, self.thermostats)
         self._resolve_sources()
-        if old != self.sources:
+        if old != (self.sources, self.thermostats):
             self._subscribe_states()
         self._recompute()
 
@@ -408,9 +462,7 @@ class RoomClimateCoordinator(DataUpdateCoordinator[RoomData]):
         readings: dict[str, list[Reading]] = {}
         for source in self.sources:
             value, reason = self._read(source, now)
-            source_id = (
-                f"{source.entity_id}#{source.attribute}" if source.attribute else source.entity_id
-            )
+            source_id = source.source_id
             if reason is not None:
                 data.invalid[source_id] = reason
                 readings.setdefault(source.measurement, [])
@@ -476,8 +528,96 @@ class RoomClimateCoordinator(DataUpdateCoordinator[RoomData]):
                 data.computed_delta[key] = None
 
         data.mold_risk = mold_risk(temperature, humidity)
+        self._compute_thermostats(data, now)
+        self._compute_details(data)
         self._handle_repairs(data, now)
         return data
+
+    def _compute_thermostats(self, data: RoomData, now: float) -> None:
+        result = data.results.get(TEMPERATURE)
+        for entity_id in self.thermostats:
+            state = self.hass.states.get(entity_id)
+            thermostat = ThermostatData(
+                entity_id=entity_id,
+                name=state.name if state else entity_id,
+                in_average=any(s.entity_id == entity_id for s in self.sources),
+            )
+            data.thermostats[entity_id] = thermostat
+            if state is None or state.state in (STATE_UNAVAILABLE, STATE_UNKNOWN):
+                continue
+            thermostat.hvac_mode = state.state
+            thermostat.hvac_action = state.attributes.get("hvac_action")
+            thermostat.temperature, _ = self._read(
+                Source(entity_id, TEMPERATURE, "current_temperature"), now
+            )
+            unit = self.hass.config.units.temperature_unit
+
+            def _setpoint(attribute: str, attrs=state.attributes, unit=unit) -> float | None:
+                try:
+                    return to_canonical(TEMPERATURE, float(attrs[attribute]), unit)
+                except KeyError, TypeError, ValueError:
+                    return None
+
+            thermostat.setpoint_low = _setpoint("target_temp_low")
+            thermostat.setpoint_high = _setpoint("target_temp_high")
+            thermostat.setpoint = _setpoint("temperature")
+            if (
+                thermostat.setpoint is None
+                and thermostat.setpoint_low is not None
+                and thermostat.setpoint_high is not None
+            ):
+                thermostat.setpoint = (thermostat.setpoint_low + thermostat.setpoint_high) / 2
+
+            # Compare with the other sensors only, never with itself.
+            if result is not None:
+                own = f"{entity_id}#"
+                others = [
+                    Reading(src.entity_id, src.value, src.weight)
+                    for src in result.used
+                    if not src.entity_id.startswith(own)
+                ]
+                thermostat.room_temperature = weighted_mean(others)
+
+    def _compute_details(self, data: RoomData) -> None:
+        dev_reg = dr.async_get(self.hass)
+        status: dict[tuple[str, str], tuple[str, float]] = {}
+        for key, result in data.results.items():
+            for info in result.sources:
+                status[(key, info.entity_id)] = (info.status, info.value)
+
+        devices: dict[str, str] = {}
+        entities_used: set[str] = set()
+        for source in self.sources:
+            source_id = source.source_id
+            state = self.hass.states.get(source.entity_id)
+            device = dev_reg.async_get(source.device_id) if source.device_id else None
+            device_name = (device.name_by_user or device.name) if device else None
+            entry: dict[str, Any] = {
+                "entity_id": source.entity_id,
+                "name": state.name if state else source.entity_id,
+                "device": device_name,
+            }
+            if source.attribute:
+                entry["attribute"] = source.attribute
+            if source_id in data.invalid:
+                entry["status"] = "invalid"
+                entry["reason"] = data.invalid[source_id]
+            elif (source.measurement, source_id) in status:
+                st, value = status[(source.measurement, source_id)]
+                entry["status"] = "excluded" if st == STATUS_OUTLIER else st
+                entry["value"] = round(value, 2)
+                if st != STATUS_OUTLIER:
+                    entities_used.add(source.entity_id)
+                    devices.setdefault(
+                        source.device_id or source.entity_id,
+                        device_name or entry["name"],
+                    )
+            else:
+                entry["status"] = "invalid"
+            data.details.setdefault(source.measurement, []).append(entry)
+
+        data.devices_used = sorted(devices.values())
+        data.entities_used = len(entities_used)
 
     def _apply(self, data: RoomData, key: str, result: AggregateResult) -> None:
         data.results[key] = result

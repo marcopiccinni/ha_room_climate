@@ -6,7 +6,14 @@ from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import area_registry as ar, device_registry as dr
 
-from .const import CONF_AREA, DOMAIN
+from .const import (
+    CLIMATE_INCLUDE,
+    CLIMATE_SEPARATE,
+    CONF_AREA,
+    CONF_CLIMATE_MODE,
+    CONF_INCLUDE_CLIMATE,
+    DOMAIN,
+)
 from .coordinator import RoomClimateConfigEntry, RoomClimateCoordinator
 
 PLATFORMS: list[Platform] = [Platform.SENSOR, Platform.BINARY_SENSOR]
@@ -42,6 +49,21 @@ async def async_setup_entry(hass: HomeAssistant, entry: RoomClimateConfigEntry) 
     entry.async_on_unload(coordinator.async_stop)
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     coordinator.async_platforms_ready()
+    return True
+
+
+async def async_migrate_entry(hass: HomeAssistant, entry: RoomClimateConfigEntry) -> bool:
+    """Migrate options from older versions."""
+    if entry.version > 1:
+        return False
+    if entry.minor_version < 2:
+        # 1.1 -> 1.2: boolean "include climate" becomes a three-way mode.
+        options = dict(entry.options)
+        if CONF_INCLUDE_CLIMATE in options:
+            include = options.pop(CONF_INCLUDE_CLIMATE)
+            options[CONF_CLIMATE_MODE] = CLIMATE_INCLUDE if include else CLIMATE_SEPARATE
+        options.setdefault(CONF_CLIMATE_MODE, CLIMATE_SEPARATE)
+        hass.config_entries.async_update_entry(entry, options=options, minor_version=2)
     return True
 
 
