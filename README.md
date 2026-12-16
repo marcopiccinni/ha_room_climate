@@ -11,7 +11,8 @@ binario, un evento e una segnalazione in *Impostazioni → Riparazioni*.
 
 - Dominio: `ha_room_climate`
 - Piattaforme: `sensor`, `binary_sensor`
-- Tipo: helper, configurabile solo da interfaccia
+- Configurabile solo da interfaccia; tutte le stanze sono raggruppate sotto
+  la scheda **Room Climate** in *Integrazioni*
 - Una voce di configurazione **per stanza**
 
 ## Perché non il gruppo o `min_max`?
@@ -35,7 +36,8 @@ fissa di entità. Room Climate in più:
 1. HACS → *Integrazioni* → menu ⋮ → *Repository personalizzati* →
    `https://github.com/marcopiccinni/ha_room_climate`, categoria *Integrazione*.
 2. Installa **Room Climate** e riavvia Home Assistant.
-3. *Impostazioni → Dispositivi e servizi → Helper → Crea helper → Room Climate*.
+3. *Impostazioni → Dispositivi e servizi → Aggiungi integrazione → Room Climate*.
+   Per altre stanze: scheda **Room Climate** → *Aggiungi voce*.
 
 Richiede Home Assistant 2026.10 o successivo.
 

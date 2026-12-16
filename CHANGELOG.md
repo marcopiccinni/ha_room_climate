@@ -5,6 +5,15 @@ Tutte le modifiche degne di nota di questo progetto.
 Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/) e il
 progetto usa il [Versionamento Semantico](https://semver.org/lang/it/).
 
+## [0.2.1] - 2026-12-16
+
+### Modificato
+
+- Room Climate compare ora in **Integrazioni** (tipo `service`) invece che tra
+  gli Helper: tutte le stanze sono raggruppate nella sua scheda e si aggiungono
+  da *Aggiungi integrazione* o *Aggiungi voce*. Le stanze esistenti restano
+  configurate e funzionanti.
+
 ## [0.2.0] - 2026-12-15
 
 ### Aggiunto
