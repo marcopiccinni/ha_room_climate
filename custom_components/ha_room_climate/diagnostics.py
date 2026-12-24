@@ -20,6 +20,7 @@ async def async_get_config_entry_diagnostics(
         "title": entry.title,
         "options": dict(entry.options),
         "sources": [asdict(s) for s in coordinator.sources],
+        "not_used": [asdict(s) for s in coordinator.not_used],
         "values": data.values if data else None,
         "computed": data.computed if data else None,
         "computed_delta": data.computed_delta if data else None,

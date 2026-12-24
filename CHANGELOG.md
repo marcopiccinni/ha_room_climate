@@ -5,6 +5,28 @@ Tutte le modifiche degne di nota di questo progetto.
 Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/) e il
 progetto usa il [Versionamento Semantico](https://semver.org/lang/it/).
 
+## [0.3.0] - 2026-12-24
+
+### Aggiunto
+
+- **Elenco delle sorgenti per tipo di dato**: per ogni misura un sensore
+  diagnostico (*Sorgenti temperatura*, *Sorgenti umidità*, …) con i nomi dei
+  dispositivi usati nella media; negli attributi le entità usate e quelle non
+  usate, con il motivo.
+- *Sorgenti attive*: attributo `by_device`, con le misure fornite da ogni
+  dispositivo.
+
+### Corretto
+
+- Con i termostati *Separati* o *Ignorati*, i sensori esposti dallo stesso
+  dispositivo del termostato (es. `sensor.termostato_temperatura`) entravano
+  comunque nella media e potevano essere segnalati come anomali. Ora seguono la
+  modalità scelta; per usarne uno comunque va aggiunto ai *Sensori aggiuntivi*.
+- Con i termostati *Nella media* la stessa lettura non viene più contata due
+  volte (entità `climate` e sensore dello stesso dispositivo).
+- Le sorgenti con peso 0, o misurate quando si usa solo il valore calcolato, non
+  risultano più tra quelle usate: hanno stato `compared`.
+
 ## [0.2.1] - 2026-12-16
 
 ### Modificato

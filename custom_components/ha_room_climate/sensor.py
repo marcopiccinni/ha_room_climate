@@ -9,16 +9,22 @@ from homeassistant.components.sensor import (
     SensorEntity,
     SensorStateClass,
 )
-from homeassistant.const import EntityCategory, UnitOfTemperature
+from homeassistant.const import (
+    MAX_LENGTH_STATE_STATE,
+    EntityCategory,
+    UnitOfTemperature,
+)
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
+from .aggregator import STATUS_CANDIDATE, STATUS_USED
 from .const import (
     ACTIVE_SOURCES,
     MOLD_RISK,
     THERMOSTAT_KINDS,
     THERMOSTAT_OFFSET,
     THERMOSTAT_SETPOINT,
+    USED_SOURCES,
 )
 from .coordinator import RoomClimateConfigEntry, RoomClimateCoordinator, ThermostatData
 from .derived import MOLD_RISK_OPTIONS
@@ -48,6 +54,11 @@ async def async_setup_entry(
                 continue
             created.add(key)
             new.append(RoomMeasurementSensor(coordinator, key))
+        for key in data.details:
+            marker = f"{USED_SOURCES}_{key}"
+            if marker not in created and _used(data.details[key]):
+                created.add(marker)
+                new.append(RoomUsedSourcesSensor(coordinator, key))
         if MOLD_RISK not in created and data.mold_risk is not None:
             created.add(MOLD_RISK)
             new.append(RoomMoldRiskSensor(coordinator))
@@ -180,7 +191,14 @@ class RoomActiveSourcesSensor(RoomClimateEntity, SensorEntity):
     _attr_state_class = SensorStateClass.MEASUREMENT
     _attr_translation_key = ACTIVE_SOURCES
     _unrecorded_attributes = frozenset(
-        {"devices", "entities_used", "entities_total", "excluded", "by_measurement"}
+        {
+            "devices",
+            "by_device",
+            "entities_used",
+            "entities_total",
+            "excluded",
+            "by_measurement",
+        }
     )
 
     def __init__(self, coordinator: RoomClimateCoordinator) -> None:
@@ -196,10 +214,41 @@ class RoomActiveSourcesSensor(RoomClimateEntity, SensorEntity):
         data = self.coordinator.data
         return {
             "devices": data.devices_used,
+            "by_device": data.by_device,
             "entities_used": data.entities_used,
             "entities_total": len({s.entity_id for s in data.sources}),
             "excluded": sum(len(r.excluded) for r in data.results.values()),
             "by_measurement": data.details,
+        }
+
+
+class RoomUsedSourcesSensor(RoomClimateEntity, SensorEntity):
+    """Names of the devices averaged for one measurement."""
+
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+    _unrecorded_attributes = frozenset({"count", "used", "not_used"})
+
+    def __init__(self, coordinator: RoomClimateCoordinator, measurement: str) -> None:
+        super().__init__(coordinator, f"{USED_SOURCES}_{measurement}")
+        self._measurement = measurement
+        self._attr_translation_key = self._key
+
+    @property
+    def _details(self) -> list[dict[str, Any]]:
+        return self.coordinator.data.details.get(self._measurement, [])
+
+    @property
+    def native_value(self) -> str | None:
+        names = sorted((e["device"] or e["name"] for e in _used(self._details)), key=str.casefold)
+        return _join(names) if names else None
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        used = _used(self._details)
+        return {
+            "count": len(used),
+            "used": used,
+            "not_used": [e for e in self._details if e not in used],
         }
 
 
@@ -273,6 +322,21 @@ class RoomThermostatSensor(RoomClimateEntity, SensorEntity):
             "hvac_action": thermostat.hvac_action,
             "in_average": thermostat.in_average,
         }
+
+
+def _used(details: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Sources in the average: a candidate outlier still is."""
+    return [e for e in details if e["status"] in (STATUS_USED, STATUS_CANDIDATE)]
+
+
+def _join(names: list[str]) -> str:
+    """Comma separated names, cut to the maximum length of a state."""
+    text = ", ".join(names)
+    shown = len(names)
+    while len(text) > MAX_LENGTH_STATE_STATE and shown > 1:
+        shown -= 1
+        text = f"{', '.join(names[:shown])}, +{len(names) - shown}"
+    return text[:MAX_LENGTH_STATE_STATE]
 
 
 def _r(value: float | None) -> float | None:

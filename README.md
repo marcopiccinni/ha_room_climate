@@ -90,6 +90,7 @@ il nome della stanza.
 | `sensor.<area>_clima_rischio_muffa` | Basso / Medio / Alto (UR ≥ 60 % medio, ≥ 70 % alto) |
 | `binary_sensor.<area>_clima_sensore_anomalo` | Classe *problema*: acceso se una sorgente è esclusa o i sensori non concordano |
 | `sensor.<area>_clima_sorgenti_attive` | Diagnostico: **dispositivi** usati, con il dettaglio delle sorgenti (vedi sotto) |
+| `sensor.<area>_clima_sorgenti_temperatura`, `…_sorgenti_umidita`, `…_sorgenti_co2`, … | Diagnostici: **nomi dei dispositivi** usati per ogni misura (vedi sotto) |
 | `sensor.<area>_clima_temperatura_impostata_<termostato>` | Temperatura impostata sul termostato |
 | `sensor.<area>_clima_scostamento_<termostato>` | Temperatura del termostato − media della stanza |
 | `sensor.<area>_clima_distanza_dal_setpoint_<termostato>` | Temperatura impostata − media della stanza |
@@ -144,13 +145,42 @@ un sensore che misura temperatura e umidità conta 1. Gli attributi spiegano il
 dettaglio:
 
 - `devices` – nomi dei dispositivi usati;
+- `by_device` – per ogni dispositivo usato, le misure che fornisce
+  (`measurements`) e le sue entità (`entities`);
 - `entities_used` / `entities_total` – entità usate e trovate;
 - `excluded` – letture escluse come anomale;
 - `by_measurement` – per ogni misura, una riga per sorgente con `entity_id`,
   `name`, `device`, `value`, `status` (`used`, `candidate`, `excluded`,
-  `invalid`) e `reason` se non valida (`unavailable`, `stale`, `unit`, …).
-  Per i termostati in media c'è anche `attribute` (`current_temperature` o
+  `invalid`, `compared`, `not_used`) e `reason` se non valida (`unavailable`,
+  `stale`, `unit`, …) o non usata (`thermostat`). `compared` indica una sorgente
+  solo confrontata con le altre (peso 0, o misurata in modalità *Solo
+  calcolato*). Per i termostati c'è anche `attribute` (`current_temperature` o
   `current_humidity`).
+
+### Elenco per tipo di dato
+
+Per ogni misura c'è un sensore diagnostico – *Sorgenti temperatura*, *Sorgenti
+umidità*, *Sorgenti CO2*, … – il cui stato è l'elenco dei dispositivi usati nella
+media, ad esempio `Aqara studio, Sonoff finestra`. Attributi: `count`, `used` e
+`not_used` (escluse, non valide o del termostato, con stato e motivo).
+
+Per vedere tutto in una card *Markdown*:
+
+```yaml
+type: markdown
+title: Sorgenti soggiorno
+content: |
+  {% set s = 'sensor.soggiorno_clima_sorgenti_attive' %}
+  {% for d in state_attr(s, 'by_device') or [] %}
+  - **{{ d.device }}** {% for m in d.measurements %}`{{ m }}` {% endfor %}
+  {% endfor %}
+  {% for misura, righe in (state_attr(s, 'by_measurement') or {}).items() %}
+  **{{ misura }}**
+  {% for r in righe %}
+  - {{ '✅' if r.status in ['used', 'candidate'] else '🚫' }} {{ r.name }}{{ ': ' ~ r.value if r.value is defined }}{{ ' (' ~ (r.reason or r.status) ~ ')' if r.status != 'used' }}
+  {% endfor %}
+  {% endfor %}
+```
 
 ## Termostati
 
@@ -165,6 +195,14 @@ media. La modalità si sceglie in configurazione e nelle opzioni *Sorgenti*:
 - **Nella media** – temperatura e umidità attuali del termostato contano come
   un sensore, con il rilevamento anomalie.
 - **Ignorati** – nessuna entità per i termostati.
+
+La modalità vale anche per i **sensori esposti dallo stesso dispositivo** del
+termostato (es. `sensor.termostato_temperatura`): in *Separati* e *Ignorati* non
+entrano nella media e non vengono segnalati come anomali; in *Nella media* la
+stessa lettura conta una volta sola. Per usarne uno comunque, aggiungilo ai
+*Sensori aggiuntivi*. Se il termostato espone il suo sensore come **dispositivo
+diverso** (es. tramite una seconda integrazione) il legame non è riconoscibile:
+aggiungilo ai *Sensori esclusi*.
 
 Nelle prime due modalità, per ogni termostato:
 

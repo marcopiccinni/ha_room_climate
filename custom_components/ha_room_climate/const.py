@@ -82,12 +82,23 @@ AGGREGATE_PLATFORMS: Final = frozenset(
     }
 )
 
+# Climate helpers that read a sensor chosen by the user and may be attached to
+# the device of the heater: the sensors of that device are not a thermostat's.
+CLIMATE_HELPER_PLATFORMS: Final = frozenset({"generic_thermostat"})
+
 # Virtual source id used for values computed from the averaged temperature
 # and humidity (dew point, absolute humidity, apparent temperature).
 COMPUTED_SOURCE: Final = "computed"
 
 MOLD_RISK: Final = "mold_risk"
 ACTIVE_SOURCES: Final = "active_sources"
+USED_SOURCES: Final = "used_sources"
+
+# Status and reason of the sources left out because of the thermostat mode.
+STATUS_NOT_USED: Final = "not_used"
+REASON_THERMOSTAT: Final = "thermostat"
+# Only compared with the others: weight 0, or measured while computed is chosen.
+STATUS_COMPARED: Final = "compared"
 
 THERMOSTAT_SETPOINT: Final = "thermostat_setpoint"
 THERMOSTAT_OFFSET: Final = "thermostat_offset"

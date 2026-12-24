@@ -29,6 +29,42 @@
       "active_sources": {
         "default": "mdi:counter"
       },
+      "used_sources_temperature": {
+        "default": "mdi:format-list-bulleted-type"
+      },
+      "used_sources_humidity": {
+        "default": "mdi:format-list-bulleted-type"
+      },
+      "used_sources_co2": {
+        "default": "mdi:format-list-bulleted-type"
+      },
+      "used_sources_pm25": {
+        "default": "mdi:format-list-bulleted-type"
+      },
+      "used_sources_pm10": {
+        "default": "mdi:format-list-bulleted-type"
+      },
+      "used_sources_voc": {
+        "default": "mdi:format-list-bulleted-type"
+      },
+      "used_sources_voc_parts": {
+        "default": "mdi:format-list-bulleted-type"
+      },
+      "used_sources_pressure": {
+        "default": "mdi:format-list-bulleted-type"
+      },
+      "used_sources_illuminance": {
+        "default": "mdi:format-list-bulleted-type"
+      },
+      "used_sources_dew_point": {
+        "default": "mdi:format-list-bulleted-type"
+      },
+      "used_sources_apparent_temperature": {
+        "default": "mdi:format-list-bulleted-type"
+      },
+      "used_sources_absolute_humidity": {
+        "default": "mdi:format-list-bulleted-type"
+      },
       "thermostat_setpoint": {
         "default": "mdi:thermostat"
       },

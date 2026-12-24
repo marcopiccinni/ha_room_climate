@@ -17,7 +17,7 @@
           "area": "Tutti i sensori di temperatura, umidità, CO2, PM, VOC, pressione e luminosità assegnati a questa area (direttamente o tramite il dispositivo) vengono usati in automatico, anche quelli aggiunti in seguito.",
           "include_entities": "Sensori (o entità clima) fuori dall'area da usare comunque.",
           "exclude_entities": "Sensori dell'area da non usare mai.",
-          "climate_mode": "Entità clima dell'area o aggiunte sopra (termostati, valvole termostatiche, condizionatori). Separati: vengono confrontati con la media (temperatura impostata, termostato meno stanza, impostata meno stanza) senza modificarla. Nella media: anche la loro temperatura e umidità attuali entrano nella media; il confronto usa sempre solo gli altri sensori."
+          "climate_mode": "Entità clima dell'area o aggiunte sopra (termostati, valvole termostatiche, condizionatori). Separati: vengono confrontati con la media (temperatura impostata, termostato meno stanza, impostata meno stanza) senza modificarla. Nella media: anche la loro temperatura e umidità attuali entrano nella media; il confronto usa sempre solo gli altri sensori. Vale anche per i sensori esposti dallo stesso dispositivo del termostato: per usarne uno comunque, aggiungilo ai sensori aggiuntivi."
         }
       }
     },
@@ -53,7 +53,7 @@
           "area": "Tutti i sensori di temperatura, umidità, CO2, PM, VOC, pressione e luminosità assegnati a questa area (direttamente o tramite il dispositivo) vengono usati in automatico, anche quelli aggiunti in seguito.",
           "include_entities": "Sensori (o entità clima) fuori dall'area da usare comunque.",
           "exclude_entities": "Sensori dell'area da non usare mai.",
-          "climate_mode": "Entità clima dell'area o aggiunte sopra (termostati, valvole termostatiche, condizionatori). Separati: vengono confrontati con la media (temperatura impostata, termostato meno stanza, impostata meno stanza) senza modificarla. Nella media: anche la loro temperatura e umidità attuali entrano nella media; il confronto usa sempre solo gli altri sensori."
+          "climate_mode": "Entità clima dell'area o aggiunte sopra (termostati, valvole termostatiche, condizionatori). Separati: vengono confrontati con la media (temperatura impostata, termostato meno stanza, impostata meno stanza) senza modificarla. Nella media: anche la loro temperatura e umidità attuali entrano nella media; il confronto usa sempre solo gli altri sensori. Vale anche per i sensori esposti dallo stesso dispositivo del termostato: per usarne uno comunque, aggiungilo ai sensori aggiuntivi."
         }
       },
       "outliers": {
@@ -203,6 +203,42 @@
       "active_sources": {
         "name": "Sorgenti attive",
         "unit_of_measurement": "dispositivi"
+      },
+      "used_sources_temperature": {
+        "name": "Sorgenti temperatura"
+      },
+      "used_sources_humidity": {
+        "name": "Sorgenti umidità"
+      },
+      "used_sources_co2": {
+        "name": "Sorgenti CO2"
+      },
+      "used_sources_pm25": {
+        "name": "Sorgenti PM2.5"
+      },
+      "used_sources_pm10": {
+        "name": "Sorgenti PM10"
+      },
+      "used_sources_voc": {
+        "name": "Sorgenti VOC"
+      },
+      "used_sources_voc_parts": {
+        "name": "Sorgenti VOC (ppb)"
+      },
+      "used_sources_pressure": {
+        "name": "Sorgenti pressione"
+      },
+      "used_sources_illuminance": {
+        "name": "Sorgenti luminosità"
+      },
+      "used_sources_dew_point": {
+        "name": "Sorgenti punto di rugiada"
+      },
+      "used_sources_apparent_temperature": {
+        "name": "Sorgenti temperatura percepita"
+      },
+      "used_sources_absolute_humidity": {
+        "name": "Sorgenti umidità assoluta"
       },
       "thermostat_setpoint": {
         "name": "Temperatura impostata {thermostat}"

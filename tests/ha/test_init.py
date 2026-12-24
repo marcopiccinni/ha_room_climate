@@ -15,6 +15,7 @@ from homeassistant.helpers import (
     issue_registry as ir,
 )
 from homeassistant.util import dt as dt_util
+import pytest
 from pytest_homeassistant_custom_component.common import (
     MockConfigEntry,
     async_capture_events,
@@ -24,10 +25,12 @@ from pytest_homeassistant_custom_component.common import (
 from custom_components.ha_room_climate.const import (
     CLIMATE_EXCLUDE,
     CLIMATE_INCLUDE,
+    CLIMATE_SEPARATE,
     CONF_AREA,
     CONF_CALIBRATION,
     CONF_CLIMATE_MODE,
     CONF_EXCLUDE,
+    CONF_INCLUDE,
     CONF_SET_AREA_SENSORS,
     DEFAULT_OPTIONS,
     DOMAIN,
@@ -355,3 +358,134 @@ async def test_diagnostics(hass: HomeAssistant, area) -> None:
     diag = await async_get_config_entry_diagnostics(hass, entry)
     assert diag["thermostats"]["climate.termostato"]["offset"] == 2.0
     assert diag["details"]["temperature"][0]["entity_id"] == "sensor.t1"
+
+
+def add_thermostat_device(hass: HomeAssistant, area_id: str, **attrs) -> tuple[str, str, str]:
+    """Thermostat exposing a climate plus its own temperature/humidity sensors."""
+    owner = MockConfigEntry(domain="test")
+    owner.add_to_hass(hass)
+    dev_reg = dr.async_get(hass)
+    device = dev_reg.async_get_or_create(
+        config_entry_id=owner.entry_id, identifiers={("test", "trv")}, name="Termostato"
+    )
+    dev_reg.async_update_device(device.id, area_id=area_id)
+    temp = add_sensor(hass, None, "trv_t", "26.0", device_id=device.id)
+    hum = add_sensor(hass, None, "trv_h", "30", "humidity", "%", device_id=device.id)
+    climate = add_climate(
+        hass, area_id, "trv", **{"current_temperature": 26.0, "temperature": 21.0, **attrs}
+    )
+    er.async_get(hass).async_update_entity(climate, device_id=device.id)
+    return climate, temp, hum
+
+
+@pytest.mark.parametrize("mode", [CLIMATE_SEPARATE, CLIMATE_EXCLUDE])
+async def test_thermostat_own_sensors_not_averaged(
+    hass: HomeAssistant, area, freezer: FrozenDateTimeFactory, mode: str
+) -> None:
+    """Sensors of the thermostat device follow the thermostat mode."""
+    ids = [add_sensor(hass, area.id, f"t{i}", v) for i, v in enumerate(("21.0", "21.2", "21.1"))]
+    add_sensor(hass, area.id, "h1", "50", "humidity", "%")
+    climate, trv_t, trv_h = add_thermostat_device(hass, area.id)
+    events = async_capture_events(hass, EVENT_OUTLIER)
+    entry = await setup_room(hass, **{CONF_AREA: area.id, CONF_CLIMATE_MODE: mode})
+
+    for _ in range(45):
+        freezer.tick(timedelta(minutes=1))
+        async_fire_time_changed(hass)
+        await hass.async_block_till_done()
+
+    temp = hass.states.get(entity(hass, entry, "temperature"))
+    assert float(temp.state) == 21.1
+    assert sorted(temp.attributes["sources"]) == ids
+    assert hass.states.get(entity(hass, entry, "humidity")).state == "50.0"
+    # Never reported as temporarily excluded.
+    assert not events
+    assert hass.states.get(entity(hass, entry, "anomaly", "binary_sensor")).state == "off"
+    assert not [i for (d, i) in ir.async_get(hass).issues if d == DOMAIN]
+
+    details = hass.states.get(entity(hass, entry, "active_sources")).attributes["by_measurement"]
+    not_used = {
+        e["entity_id"]: e["reason"]
+        for rows in details.values()
+        for e in rows
+        if e["status"] == "not_used"
+    }
+    assert not_used == {climate: "thermostat", trv_t: "thermostat", trv_h: "thermostat"}
+
+
+async def test_thermostat_own_sensor_added_by_hand_is_used(hass: HomeAssistant, area) -> None:
+    add_sensor(hass, area.id, "t1", "20.0")
+    _, trv_t, _ = add_thermostat_device(hass, area.id)
+    entry = await setup_room(hass, **{CONF_AREA: area.id, CONF_INCLUDE: [trv_t]})
+    assert hass.states.get(entity(hass, entry, "temperature")).state == "23.0"
+    # The room the thermostat is compared with does not include its own sensor.
+    assert hass.states.get(entity(hass, entry, "thermostat_offset_trv")).state == "6.0"
+
+
+async def test_thermostat_in_average_counted_once(hass: HomeAssistant, area) -> None:
+    add_sensor(hass, area.id, "t1", "20.0")
+    _, _, trv_h = add_thermostat_device(hass, area.id)
+    entry = await setup_room(hass, **{CONF_AREA: area.id, CONF_CLIMATE_MODE: CLIMATE_INCLUDE})
+    temp = hass.states.get(entity(hass, entry, "temperature"))
+    assert temp.state == "23.0"
+    assert temp.attributes["used"] == ["sensor.t1", "climate.trv#current_temperature"]
+    # The climate has no humidity: the sensor of the device provides it.
+    assert hass.states.get(entity(hass, entry, "humidity")).attributes["used"] == [trv_h]
+    assert hass.states.get(entity(hass, entry, "thermostat_offset_trv")).state == "6.0"
+
+
+async def test_used_sources_by_measurement(hass: HomeAssistant, area) -> None:
+    add_sensor(hass, area.id, "t1", "20.0")
+    add_sensor(hass, area.id, "t2", "unavailable")
+    add_sensor(hass, area.id, "h1", "50", "humidity", "%")
+    _, trv_t, _ = add_thermostat_device(hass, area.id)
+    entry = await setup_room(hass, **{CONF_AREA: area.id})
+    state = hass.states.get(entity(hass, entry, "used_sources_temperature"))
+    assert state.state == "t1"
+    assert state.attributes["count"] == 1
+    assert [e["entity_id"] for e in state.attributes["used"]] == ["sensor.t1"]
+    assert {e["entity_id"]: e["reason"] for e in state.attributes["not_used"]} == {
+        "sensor.t2": "unavailable",
+        trv_t: "thermostat",
+        "climate.trv": "thermostat",
+    }
+    assert hass.states.get(entity(hass, entry, "used_sources_humidity")).state == "h1"
+
+    by_device = hass.states.get(entity(hass, entry, "active_sources")).attributes["by_device"]
+    assert by_device == [
+        {"device": "h1", "measurements": ["humidity"], "entities": ["sensor.h1"]},
+        {"device": "t1", "measurements": ["temperature"], "entities": ["sensor.t1"]},
+    ]
+
+
+async def test_used_sources_state_fits_the_limit(hass: HomeAssistant, area) -> None:
+    for i in range(30):
+        add_sensor(hass, area.id, f"sensore_con_nome_lungo_{i:02}", "20.0")
+    entry = await setup_room(hass, **{CONF_AREA: area.id})
+    state = hass.states.get(entity(hass, entry, "used_sources_temperature"))
+    assert len(state.state) <= 255
+    shown, _, more = state.state.rpartition(", +")
+    assert len(shown.split(", ")) + int(more) == 30
+    assert state.attributes["count"] == 30
+
+
+async def test_compared_only_sources_are_not_listed_as_used(hass: HomeAssistant, area) -> None:
+    t1 = add_sensor(hass, area.id, "t1", "20.0")
+    t2 = add_sensor(hass, area.id, "t2", "21.0")
+    entry = await setup_room(
+        hass, **{CONF_AREA: area.id, CONF_CALIBRATION: {t2: {"offset": 0, "weight": 0}}}
+    )
+    assert hass.states.get(entity(hass, entry, "temperature")).state == "20.0"
+    state = hass.states.get(entity(hass, entry, "used_sources_temperature"))
+    assert [e["entity_id"] for e in state.attributes["used"]] == [t1]
+    assert state.attributes["not_used"][0]["status"] == "compared"
+    assert hass.states.get(entity(hass, entry, "active_sources")).state == "1"
+
+
+async def test_all_weights_zero_are_used(hass: HomeAssistant, area) -> None:
+    t1 = add_sensor(hass, area.id, "t1", "20.0")
+    entry = await setup_room(
+        hass, **{CONF_AREA: area.id, CONF_CALIBRATION: {t1: {"offset": 0, "weight": 0}}}
+    )
+    assert hass.states.get(entity(hass, entry, "temperature")).state == "20.0"
+    assert hass.states.get(entity(hass, entry, "used_sources_temperature")).state == "t1"

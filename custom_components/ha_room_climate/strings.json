@@ -17,7 +17,7 @@
           "area": "Every temperature, humidity, CO2, PM, VOC, pressure and illuminance sensor assigned to this area (directly or through its device) is used automatically, including sensors added later.",
           "include_entities": "Sensors (or climate entities) outside the area to use as well.",
           "exclude_entities": "Sensors of the area that must never be used.",
-          "climate_mode": "Climate entities of the area or added above (thermostats, radiator valves, air conditioners). Separate: they are compared with the average (setpoint, thermostat minus room, setpoint minus room) without changing it. In the average: their current temperature and humidity are averaged too; the comparison always uses the other sensors only."
+          "climate_mode": "Climate entities of the area or added above (thermostats, radiator valves, air conditioners). Separate: they are compared with the average (setpoint, thermostat minus room, setpoint minus room) without changing it. In the average: their current temperature and humidity are averaged too; the comparison always uses the other sensors only. This also applies to the sensors exposed by the thermostat's own device: to use one anyway, add it to the additional sensors."
         }
       }
     },
@@ -53,7 +53,7 @@
           "area": "Every temperature, humidity, CO2, PM, VOC, pressure and illuminance sensor assigned to this area (directly or through its device) is used automatically, including sensors added later.",
           "include_entities": "Sensors (or climate entities) outside the area to use as well.",
           "exclude_entities": "Sensors of the area that must never be used.",
-          "climate_mode": "Climate entities of the area or added above (thermostats, radiator valves, air conditioners). Separate: they are compared with the average (setpoint, thermostat minus room, setpoint minus room) without changing it. In the average: their current temperature and humidity are averaged too; the comparison always uses the other sensors only."
+          "climate_mode": "Climate entities of the area or added above (thermostats, radiator valves, air conditioners). Separate: they are compared with the average (setpoint, thermostat minus room, setpoint minus room) without changing it. In the average: their current temperature and humidity are averaged too; the comparison always uses the other sensors only. This also applies to the sensors exposed by the thermostat's own device: to use one anyway, add it to the additional sensors."
         }
       },
       "outliers": {
@@ -203,6 +203,42 @@
       "active_sources": {
         "name": "Active sources",
         "unit_of_measurement": "devices"
+      },
+      "used_sources_temperature": {
+        "name": "Temperature sources"
+      },
+      "used_sources_humidity": {
+        "name": "Humidity sources"
+      },
+      "used_sources_co2": {
+        "name": "CO2 sources"
+      },
+      "used_sources_pm25": {
+        "name": "PM2.5 sources"
+      },
+      "used_sources_pm10": {
+        "name": "PM10 sources"
+      },
+      "used_sources_voc": {
+        "name": "VOC sources"
+      },
+      "used_sources_voc_parts": {
+        "name": "VOC (ppb) sources"
+      },
+      "used_sources_pressure": {
+        "name": "Pressure sources"
+      },
+      "used_sources_illuminance": {
+        "name": "Illuminance sources"
+      },
+      "used_sources_dew_point": {
+        "name": "Dew point sources"
+      },
+      "used_sources_apparent_temperature": {
+        "name": "Apparent temperature sources"
+      },
+      "used_sources_absolute_humidity": {
+        "name": "Absolute humidity sources"
       },
       "thermostat_setpoint": {
         "name": "{thermostat} setpoint"
