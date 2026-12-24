@@ -42,6 +42,11 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           python -m pip install -r requirements_test.txt ruff
+          # Align transitive dependencies (e.g. habluetooth) with the versions
+          # pinned by the installed Home Assistant: a newer release can break
+          # the fixtures of pytest-homeassistant-custom-component.
+          constraints="$(python -c 'from importlib.metadata import distribution as d; print(d("homeassistant").locate_file("homeassistant/package_constraints.txt"))')"
+          python -m pip install -r requirements_test.txt ruff -c "$constraints"
       - name: Lint
         run: ruff check custom_components tests
       - name: Run tests

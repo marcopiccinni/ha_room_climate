@@ -218,6 +218,9 @@ actions:
 ```bash
 uv venv --python 3.14 .venv
 uv pip install --python .venv/bin/python -r requirements_test.txt ruff
+# Allinea le dipendenze alle versioni fissate da Home Assistant
+uv pip install --python .venv/bin/python -r requirements_test.txt ruff \
+  -c .venv/lib/python3.14/site-packages/homeassistant/package_constraints.txt
 .venv/bin/ruff check custom_components tests
 .venv/bin/python -m pytest -q
 ```
