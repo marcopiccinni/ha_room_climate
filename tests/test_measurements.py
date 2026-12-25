@@ -14,6 +14,7 @@ from custom_components.ha_room_climate.measurements import (
     TEMPERATURE,
     UG_M3,
     classify,
+    names_thermostat,
     to_canonical,
 )
 
@@ -58,3 +59,20 @@ def test_to_canonical(key, value, unit, expected) -> None:
 
 def test_to_canonical_unknown_unit() -> None:
     assert to_canonical(HUMIDITY, 50.0, "g/kg") is None
+
+
+@pytest.mark.parametrize(
+    ("names", "expected"),
+    [
+        (("Termostato Sala",), True),
+        ((None, "Living room Thermostat"), True),
+        (("Valvola termostatica",), True),
+        (("sala_trv",), True),
+        (("RM4 mini",), False),
+        (("SONOFF SNZB-02B 5",), False),
+        (("Termometro",), False),
+        ((None,), False),
+    ],
+)
+def test_names_thermostat(names, expected) -> None:
+    assert names_thermostat(*names) is expected

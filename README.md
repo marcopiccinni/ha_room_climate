@@ -154,7 +154,7 @@ dettaglio:
   `invalid`, `compared`, `not_used`) e `reason` se non valida (`unavailable`,
   `stale`, `unit`, …) o non usata (`thermostat`). `compared` indica una sorgente
   solo confrontata con le altre (peso 0, o misurata in modalità *Solo
-  calcolato*). Per i termostati c'è anche `attribute` (`current_temperature` o
+  calcolato*). `manual: true` indica una sorgente aggiunta a mano. Per i termostati c'è anche `attribute` (`current_temperature` o
   `current_humidity`).
 
 ### Elenco per tipo di dato
@@ -200,9 +200,13 @@ La modalità vale anche per i **sensori esposti dallo stesso dispositivo** del
 termostato (es. `sensor.termostato_temperatura`): in *Separati* e *Ignorati* non
 entrano nella media e non vengono segnalati come anomali; in *Nella media* la
 stessa lettura conta una volta sola. Per usarne uno comunque, aggiungilo ai
-*Sensori aggiuntivi*. Se il termostato espone il suo sensore come **dispositivo
-diverso** (es. tramite una seconda integrazione) il legame non è riconoscibile:
-aggiungilo ai *Sensori esclusi*.
+*Sensori aggiuntivi*.
+
+Un termostato è riconosciuto se il dispositivo ha un'entità `climate` (anche
+disattivata) oppure se il suo **nome o modello** contiene *termostat*,
+*thermostat* o *TRV*; per i sensori senza dispositivo vale il nome dell'entità.
+Se il tuo ha un altro nome e nessuna entità `climate`, aggiungilo ai *Sensori
+esclusi*.
 
 Nelle prime due modalità, per ogni termostato:
 

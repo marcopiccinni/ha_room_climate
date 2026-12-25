@@ -5,6 +5,22 @@ Tutte le modifiche degne di nota di questo progetto.
 Il formato segue [Keep a Changelog](https://keepachangelog.com/it/1.1.0/) e il
 progetto usa il [Versionamento Semantico](https://semver.org/lang/it/).
 
+## [0.3.1] - 2026-12-25
+
+### Corretto
+
+- Con i termostati *Separati* o *Ignorati* restano fuori dalla media anche i
+  sensori di un termostato **non collegato all'entità `climate`** (altra
+  integrazione, entità `climate` disattivata o assente): il termostato viene
+  riconosciuto dal nome o dal modello del dispositivo.
+- Con i termostati *Nella media*, un termostato presente come due dispositivi
+  con lo stesso nome (uno con l'entità `climate`, l'altro con il sensore) conta
+  una volta sola.
+
+### Aggiunto
+
+- Negli elenchi delle sorgenti, `manual: true` indica quelle aggiunte a mano.
+
 ## [0.3.0] - 2026-12-24
 
 ### Aggiunto

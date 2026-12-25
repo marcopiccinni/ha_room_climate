@@ -489,3 +489,116 @@ async def test_all_weights_zero_are_used(hass: HomeAssistant, area) -> None:
     )
     assert hass.states.get(entity(hass, entry, "temperature")).state == "20.0"
     assert hass.states.get(entity(hass, entry, "used_sources_temperature")).state == "t1"
+
+
+def add_named_device(hass: HomeAssistant, area_id: str, name: str, model: str | None = None) -> str:
+    owner = MockConfigEntry(domain="test")
+    owner.add_to_hass(hass)
+    dev_reg = dr.async_get(hass)
+    device = dev_reg.async_get_or_create(
+        config_entry_id=owner.entry_id, identifiers={("test", name)}, name=name, model=model
+    )
+    dev_reg.async_update_device(device.id, area_id=area_id)
+    return device.id
+
+
+@pytest.mark.parametrize(
+    ("name", "model"),
+    [("Termostato Sala", None), ("Living Thermostat", None), ("Sala", "Smart TRV 2")],
+)
+@pytest.mark.parametrize("mode", [CLIMATE_SEPARATE, CLIMATE_EXCLUDE])
+async def test_thermostat_device_without_climate(
+    hass: HomeAssistant, area, mode: str, name: str, model: str | None
+) -> None:
+    """The climate entity is on another device: the thermostat is told by its name."""
+    add_sensor(hass, area.id, "t1", "20.0")
+    add_climate(hass, area.id, "sala", current_temperature=26.0, temperature=21.0)
+    device_id = add_named_device(hass, area.id, name, model)
+    trv = add_sensor(hass, None, "sala_t", "26.0", device_id=device_id)
+    entry = await setup_room(hass, **{CONF_AREA: area.id, CONF_CLIMATE_MODE: mode})
+    assert hass.states.get(entity(hass, entry, "temperature")).state == "20.0"
+    state = hass.states.get(entity(hass, entry, "used_sources_temperature"))
+    assert state.state == "t1"
+    assert {e["entity_id"]: e["reason"] for e in state.attributes["not_used"]}[trv] == "thermostat"
+
+
+async def test_thermostat_sensor_without_device(hass: HomeAssistant, area) -> None:
+    add_sensor(hass, area.id, "t1", "20.0")
+    add_sensor(hass, area.id, "termostato_sala_temperatura", "26.0")
+    entry = await setup_room(hass, **{CONF_AREA: area.id})
+    assert hass.states.get(entity(hass, entry, "temperature")).state == "20.0"
+
+
+async def test_thermostat_with_disabled_climate(hass: HomeAssistant, area) -> None:
+    add_sensor(hass, area.id, "t1", "20.0")
+    climate, _, _ = add_thermostat_device(hass, area.id)
+    ent_reg = er.async_get(hass)
+    device_id = ent_reg.async_get(climate).device_id
+    dr.async_get(hass).async_update_device(device_id, name_by_user="Sala")
+    ent_reg.async_update_entity(climate, disabled_by=er.RegistryEntryDisabler.USER)
+    entry = await setup_room(hass, **{CONF_AREA: area.id})
+    assert hass.states.get(entity(hass, entry, "temperature")).state == "20.0"
+
+
+async def test_named_thermostat_used_when_asked(hass: HomeAssistant, area) -> None:
+    add_sensor(hass, area.id, "t1", "20.0")
+    device_id = add_named_device(hass, area.id, "Termostato Sala")
+    trv = add_sensor(hass, None, "sala_t", "26.0", device_id=device_id)
+    # In the average.
+    entry = await setup_room(hass, **{CONF_AREA: area.id, CONF_CLIMATE_MODE: CLIMATE_INCLUDE})
+    assert hass.states.get(entity(hass, entry, "temperature")).state == "23.0"
+    # Added by hand: used in every mode, and marked in the list.
+    hass.config_entries.async_update_entry(
+        entry, options={**DEFAULT_OPTIONS, CONF_AREA: area.id, CONF_INCLUDE: [trv]}
+    )
+    await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    assert hass.states.get(entity(hass, entry, "temperature")).state == "23.0"
+    used = hass.states.get(entity(hass, entry, "used_sources_temperature")).attributes["used"]
+    assert {e["entity_id"]: e.get("manual", False) for e in used} == {"sensor.t1": False, trv: True}
+
+
+@pytest.mark.parametrize(
+    ("mode", "average", "devices"),
+    [
+        (CLIMATE_SEPARATE, "19.16", ["RM4 mini", "SONOFF SNZB-02B 5"]),
+        (CLIMATE_EXCLUDE, "19.16", ["RM4 mini", "SONOFF SNZB-02B 5"]),
+        # The thermostat counts once: (20 + 19.32 + 19) / 3.
+        (CLIMATE_INCLUDE, "19.44", ["RM4 mini", "SONOFF SNZB-02B 5", "Termostato Sala"]),
+    ],
+)
+async def test_thermostat_split_in_two_devices(
+    hass: HomeAssistant, area, mode: str, average: str, devices: list[str]
+) -> None:
+    """Climate and sensor of one thermostat on two devices with the same name."""
+    dev_reg = dr.async_get(hass)
+    ids = {}
+    for key, name in (
+        ("climate", "Termostato Sala"),
+        ("sensor", "Termostato Sala"),
+        ("rm4", "RM4 mini"),
+        ("sonoff", "SONOFF SNZB-02B 5"),
+    ):
+        owner = MockConfigEntry(domain="test")
+        owner.add_to_hass(hass)
+        ids[key] = dev_reg.async_get_or_create(
+            config_entry_id=owner.entry_id, identifiers={("test", key)}, name=name
+        ).id
+        dev_reg.async_update_device(ids[key], area_id=area.id)
+    climate = add_climate(hass, area.id, "sala", current_temperature=20.0, temperature=18.0)
+    er.async_get(hass).async_update_entity(climate, device_id=ids["climate"])
+    add_sensor(
+        hass, None, "termostato_sala_temperatura_attuale", "20.0", device_id=ids["sensor"]
+    )
+    add_sensor(hass, None, "rm4_t", "19.32", device_id=ids["rm4"])
+    add_sensor(hass, None, "sonoff_t", "19.0", device_id=ids["sonoff"])
+
+    entry = await setup_room(hass, **{CONF_AREA: area.id, CONF_CLIMATE_MODE: mode})
+    assert hass.states.get(entity(hass, entry, "temperature")).state == average
+    state = hass.states.get(entity(hass, entry, "used_sources_temperature"))
+    assert state.state == ", ".join(devices)
+    assert hass.states.get(entity(hass, entry, "active_sources")).state == str(len(devices))
+    if mode != CLIMATE_EXCLUDE:
+        # Compared with the other two sensors only.
+        offset = hass.states.get(entity(hass, entry, "thermostat_offset_sala"))
+        assert offset.state == "0.84"

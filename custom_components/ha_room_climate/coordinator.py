@@ -81,6 +81,7 @@ from .measurements import (
     MEASUREMENTS,
     TEMPERATURE,
     classify,
+    names_thermostat,
     to_canonical,
 )
 
@@ -323,13 +324,13 @@ class RoomClimateCoordinator(DataUpdateCoordinator[RoomData]):
             candidates[entity_id] = True
 
         # Thermostats often expose their readings as plain sensors too: those
-        # follow the thermostat mode like the climate entity itself.
+        # follow the thermostat mode like the climate entity itself, even when
+        # the climate entity is disabled.
         climates_by_device: dict[str, list[str]] = {}
         for entry in ent_reg.entities.values():
             if (
                 entry.domain == "climate"
                 and entry.device_id
-                and not entry.disabled_by
                 and entry.platform not in CLIMATE_HELPER_PLATFORMS
             ):
                 climates_by_device.setdefault(entry.device_id, []).append(entry.entity_id)
@@ -364,19 +365,25 @@ class RoomClimateCoordinator(DataUpdateCoordinator[RoomData]):
             key = self._classify(entity_id, reg)
             if key is None:
                 continue
-            if not manual and device_id in climates_by_device:
-                if climate_mode != CLIMATE_INCLUDE:
-                    not_used.append(Source(entity_id, key, None, manual, device_id))
-                    continue
-                # In the average the climate entity already provides this
-                # reading: do not count the thermostat twice.
-                if any(
-                    climate in candidates
-                    and climate not in exclude
-                    and self._climate_provides(climate, key)
-                    for climate in climates_by_device[device_id]
-                ):
-                    continue
+            if (
+                not manual
+                and climate_mode != CLIMATE_INCLUDE
+                and (device_id in climates_by_device or self._named_thermostat(entity_id, reg))
+            ):
+                not_used.append(Source(entity_id, key, None, manual, device_id))
+                continue
+            # In the average the climate entity already provides this reading:
+            # do not count the thermostat twice.
+            if not manual and any(
+                climate in candidates
+                and climate not in exclude
+                and self._climate_provides(climate, key)
+                for climate in (
+                    climates_by_device.get(device_id)
+                    or self._twin_climates(entity_id, reg, climates_by_device)
+                )
+            ):
+                continue
             # The same physical device exposed twice (e.g. through two
             # bridges) would be counted twice: keep the first one.
             if reg is not None and reg.device_id and not manual:
@@ -391,6 +398,44 @@ class RoomClimateCoordinator(DataUpdateCoordinator[RoomData]):
         self.sources = sources
         self.thermostats = thermostats
         self.not_used = not_used
+
+    def _named_thermostat(self, entity_id: str, reg: er.RegistryEntry | None) -> bool:
+        """Whether a sensor belongs to a thermostat, judging by its device.
+
+        The climate entity may be on another device (e.g. of a second
+        integration) or not exist at all.
+        """
+        device = (
+            dr.async_get(self.hass).async_get(reg.device_id) if reg and reg.device_id else None
+        )
+        if device is not None:
+            return names_thermostat(device.name_by_user, device.name, device.model)
+        return names_thermostat(
+            entity_id.split(".", 1)[1], *((reg.name, reg.original_name) if reg else ())
+        )
+
+    def _twin_climates(
+        self,
+        entity_id: str,
+        reg: er.RegistryEntry | None,
+        climates_by_device: dict[str, list[str]],
+    ) -> list[str]:
+        """Climates of a thermostat split in two devices with the same name."""
+        if reg is None or not reg.device_id or not self._named_thermostat(entity_id, reg):
+            return []
+        dev_reg = dr.async_get(self.hass)
+
+        def _name(device_id: str) -> str:
+            device = dev_reg.async_get(device_id)
+            return ((device.name_by_user or device.name or "") if device else "").casefold()
+
+        own_name = _name(reg.device_id)
+        return [
+            climate
+            for device_id, climates in climates_by_device.items()
+            if own_name and _name(device_id) == own_name
+            for climate in climates
+        ]
 
     def _climate_provides(self, entity_id: str, key: str) -> bool:
         """Whether a climate entity reports this measurement.
@@ -711,6 +756,8 @@ class RoomClimateCoordinator(DataUpdateCoordinator[RoomData]):
         }
         if source.attribute:
             entry["attribute"] = source.attribute
+        if source.manual:
+            entry["manual"] = True
         return entry
 
     def _apply(self, data: RoomData, key: str, result: AggregateResult) -> None:

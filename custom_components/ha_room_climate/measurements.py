@@ -222,6 +222,14 @@ def normalize_unit(unit: str | None) -> str | None:
     }.get(unit, unit)
 
 
+_THERMOSTAT_RE = re.compile(r"thermostat|termostat|\btrv\b", re.IGNORECASE)
+
+
+def names_thermostat(*names: str | None) -> bool:
+    """Whether a device or entity is a thermostat, judging by its names."""
+    return any(_THERMOSTAT_RE.search(name.replace("_", " ")) for name in names if name)
+
+
 def classify(
     device_class: str | None,
     unit: str | None,
